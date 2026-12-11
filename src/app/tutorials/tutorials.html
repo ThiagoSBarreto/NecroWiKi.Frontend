@@ -1,23 +1,23 @@
 <section class="tutorial-page">
     <header class="tutorial-heading">
         <div class="tutorial-heading__copy">
-            <p class="tutorial-eyebrow">NECROWIKI / CONHECIMENTO</p>
-            <h1>{{ isArticle() ? 'Caderno de campo' : 'Tutoriais' }}</h1>
+            <p class="tutorial-eyebrow">NECROWIKI / SOCIAL</p>
+            <h1>{{ isArticle() ? 'Post' : 'Social' }}</h1>
             <p class="tutorial-heading__description">
-                {{ isArticle() ? 'Guias práticos para explorar cada mundo.' : 'Guias práticos da comunidade NecroWiKi.' }}
+                {{ isArticle() ? 'Publicação da comunidade NecroWiKi.' : 'Publicações da comunidade NecroWiKi.' }}
             </p>
         </div>
 
         @if (!isArticle()) {
-            <p-button label="Novo tutorial" icon="pi pi-plus" (onClick)="openCreateDialog()"></p-button>
+            <p-button label="Novo Post" icon="pi pi-plus" (onClick)="openCreateDialog()"></p-button>
         } @else {
-            <p-button label="Todos os tutoriais" icon="pi pi-arrow-left" severity="secondary" [outlined]="true"
+            <p-button label="Todos os posts" icon="pi pi-arrow-left" severity="secondary" [outlined]="true"
                 (onClick)="backToList()"></p-button>
         }
     </header>
 
     @if (!isArticle()) {
-        <nav class="category-nav" aria-label="Filtrar tutoriais por categoria">
+        <nav class="category-nav" aria-label="Filtrar posts por categoria">
             <button type="button" [class.active]="currentCategory() === null" (click)="selectCategory(null)">
                 Todos
             </button>
@@ -31,14 +31,14 @@
         <label class="tutorial-search">
             <i class="pi pi-search" aria-hidden="true"></i>
             <input type="search" [ngModel]="searchTerm" (ngModelChange)="onSearchChange($event)"
-                placeholder="Buscar tutoriais por texto" aria-label="Buscar tutoriais por texto" />
+                placeholder="Buscar posts por texto" aria-label="Buscar posts por texto" />
         </label>
     }
 
     @if (loading()) {
         <div class="tutorial-state" role="status">
             <span class="loading-mark" aria-hidden="true"></span>
-            <span>Carregando tutoriais</span>
+            <span>Carregando posts</span>
         </div>
     } @else if (errorMessage()) {
         <div class="tutorial-state tutorial-state--error" role="alert">
@@ -79,7 +79,7 @@
         </article>
     } @else if (tutorials().length > 0) {
         <div class="tutorial-list-heading">
-            <span>{{ tutorials().length }} {{ tutorials().length === 1 ? 'guia' : 'guias' }}</span>
+            <span>{{ tutorials().length }} {{ tutorials().length === 1 ? 'post' : 'posts' }}</span>
             @if (currentCategory()) {
                 <span class="tutorial-list-heading__category">{{ categoryLabel(currentCategory()!) }}</span>
             }
@@ -101,7 +101,7 @@
                     <span class="tutorial-card__author">por {{ item.ownerName }}</span>
                     <span class="tutorial-card__footer">
                         <time [attr.datetime]="item.updatedAt">{{ item.updatedAt | date: 'mediumDate' }}</time>
-                        <span class="tutorial-card__read">Ler guia <i class="pi pi-arrow-up-right" aria-hidden="true"></i></span>
+                        <span class="tutorial-card__read">Ler post <i class="pi pi-arrow-up-right" aria-hidden="true"></i></span>
                     </span>
                 </button>
             }
@@ -109,14 +109,14 @@
     } @else {
         <div class="tutorial-empty">
             <i class="pi pi-book" aria-hidden="true"></i>
-            <h2>Nenhum tutorial por aqui ainda</h2>
-            <p>Quando um novo guia for publicado, ele aparecerá nesta lista.</p>
-            <p-button label="Adicionar tutorial" icon="pi pi-plus" (onClick)="openCreateDialog()"></p-button>
+            <h2>Nenhum post por aqui ainda</h2>
+            <p>Quando um novo post for publicado, ele aparecerá nesta lista.</p>
+            <p-button label="Adicionar Post" icon="pi pi-plus" (onClick)="openCreateDialog()"></p-button>
         </div>
     }
 </section>
 
-<p-dialog [header]="editingTutorial() ? 'Editar tutorial' : 'Publicar tutorial'" [(visible)]="showCreateDialog" [modal]="true" [draggable]="false"
+<p-dialog [header]="editingTutorial() ? 'Editar post' : 'Publicar post'" [(visible)]="showCreateDialog" [modal]="true" [draggable]="false"
     [resizable]="false" [closable]="!isPublishing()" [closeOnEscape]="!isPublishing()"
     [dismissableMask]="!isPublishing()" [style]="{ width: 'min(680px, 94vw)' }"
     styleClass="tutorial-dialog" (onHide)="resetForm()">
@@ -138,35 +138,45 @@
 
         <label class="form-field">
             <span>Resumo</span>
-            <textarea name="summary" [(ngModel)]="summary" maxlength="360" rows="3" required
-                placeholder="Uma frase para apresentar este guia" [disabled]="isPublishing()"></textarea>
+            <textarea name="summary" [(ngModel)]="summary" maxlength="360" rows="1" required
+                placeholder="Uma frase para apresentar este post" [disabled]="isPublishing()"></textarea>
         </label>
 
-        <label class="form-field">
-            <span>Arquivo Markdown</span>
-            <input type="file" accept=".md,text/markdown" [required]="!editingTutorial()" [disabled]="isPublishing()"
-                (change)="onMarkdownSelected($event)" />
-            @if (markdownFile) {
-                <small class="selected-file"><i class="pi pi-file"></i> {{ markdownFile.name }}</small>
+        <div class="form-field">
+            <label for="tutorial-markdown">Conteúdo em Markdown</label>
+            <textarea id="tutorial-markdown" name="markdown" [(ngModel)]="markdown" rows="12" required
+                placeholder="Escreva seu post em Markdown" [disabled]="isPublishing()"
+                [hidden]="showingPreview()"></textarea>
+            @if (showingPreview()) {
+                <div class="markdown-preview article-prose" aria-label="Pré-visualização do Markdown"
+                    [innerHTML]="previewMarkdown()"></div>
             }
-        </label>
+            <button type="button" class="preview-toggle" [disabled]="isPublishing()"
+                [attr.aria-pressed]="showingPreview()" (click)="togglePreview()">
+                {{ showingPreview() ? 'Voltar ao editor' : 'Pré-visualizar' }}
+            </button>
+        </div>
 
-        <label class="form-field">
+        <div class="form-field">
             <span>Imagens</span>
-            <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple
+            <input #imageInput type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
                 [disabled]="isPublishing()" (change)="onImagesSelected($event)" />
+            <button #addImageButton type="button" class="preview-toggle" [disabled]="isPublishing()"
+                (click)="imageInput.click()">Adicionar Imagem</button>
             <small>Referencie no Markdown com `![descrição](images/nome-do-arquivo.png)`.</small>
             @if (imageFiles.length > 0) {
-                <span class="selected-file">{{ imageFiles.length }} imagens selecionadas</span>
+                <ul class="selected-images">
+                    @for (image of imageFiles; track image.name) {
+                        <li>
+                            <span class="selected-file">{{ image.name }}</span>
+                            <button type="button" class="remove-image" [disabled]="isPublishing()"
+                                [attr.aria-label]="'Remover imagem ' + image.name"
+                                (click)="removeImage(image); addImageButton.focus()">Remover</button>
+                        </li>
+                    }
+                </ul>
             }
-        </label>
-
-        <label class="form-field">
-            <span>Vídeo (opcional)</span>
-            <input type="url" name="videoUrl" [(ngModel)]="videoUrl" placeholder="https://servidor/video.mp4"
-                [disabled]="isPublishing()" />
-            <small>URL direta de vídeo MP4, WebM ou OGG.</small>
-        </label>
+        </div>
 
         <div class="tutorial-form__actions">
             <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button"
