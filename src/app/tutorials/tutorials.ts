@@ -45,13 +45,16 @@ export class TutorialsComponent implements OnDestroy {
     readonly isArticle = signal(false);
     readonly isPublishing = signal(false);
     readonly editingTutorial = signal<TutorialDocument | null>(null);
+    readonly showingPreview = signal(false);
+    readonly previewMarkdown = signal('');
 
     readonly categories: TutorialCategory[] = [
         { value: 'wow', label: 'World of Warcraft', color: 'gold' },
         { value: 'ragnarok', label: 'Ragnarok', color: 'cyan' },
         { value: 'warcraft3', label: 'Warcraft III', color: 'red' },
         { value: 'diablo2', label: 'Diablo II', color: 'crimson' },
-        { value: 'arcade', label: 'Arcade', color: 'green' }
+        { value: 'arcade', label: 'Arcade', color: 'green' },
+        { value: 'blog', label: 'Blog', color: 'lime' }
     ];
 
     showCreateDialog = false;
@@ -59,10 +62,12 @@ export class TutorialsComponent implements OnDestroy {
     category = 'wow';
     summary = '';
     videoUrl = '';
-    markdownFile: File | null = null;
+    markdown = '';
     imageFiles: File[] = [];
     searchTerm = '';
     private markdownImageUrls: string[] = [];
+    private previewImageUrls: string[] = [];
+    private previewGeneration = 0;
 
     constructor() {
         this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
@@ -86,6 +91,7 @@ export class TutorialsComponent implements OnDestroy {
 
     ngOnDestroy(): void {
         this.clearMarkdownImageUrls();
+        this.clearPreview();
     }
 
     selectCategory(category: string | null): void {
@@ -111,7 +117,8 @@ export class TutorialsComponent implements OnDestroy {
         this.category = tutorial.category;
         this.summary = tutorial.summary;
         this.videoUrl = tutorial.videoUrl ?? '';
-        this.markdownFile = null;
+        this.clearPreview();
+        this.markdown = tutorial.markdown;
         this.imageFiles = [];
         this.showCreateDialog = true;
     }
@@ -122,13 +129,13 @@ export class TutorialsComponent implements OnDestroy {
     }
 
     deleteTutorial(tutorial: TutorialDocument): void {
-        if (!confirm(`Excluir o tutorial "${tutorial.title}"?`)) {
+        if (!confirm(`Excluir o post "${tutorial.title}"?`)) {
             return;
         }
 
         this.tutorialService.deleteTutorial(tutorial.slug).subscribe({
             next: () => {
-                this.toastService.success('Excluído', 'Tutorial removido.');
+                this.toastService.success('Excluído', 'Post removido.');
                 this.selectCategory(tutorial.category);
             },
             error: error => this.toastService.error('Não foi possível excluir', this.apiErrorMessage(error))
@@ -148,14 +155,35 @@ export class TutorialsComponent implements OnDestroy {
         return this.categories.find(category => category.value === value)?.color ?? 'green';
     }
 
-    onMarkdownSelected(event: Event): void {
-        const input = event.target as HTMLInputElement;
-        this.markdownFile = input.files?.[0] ?? null;
-    }
-
     onImagesSelected(event: Event): void {
         const input = event.target as HTMLInputElement;
-        this.imageFiles = Array.from(input.files ?? []);
+        const selectedImages = Array.from(input.files ?? []);
+        if (selectedImages.length === 0) {
+            return;
+        }
+        const images = new Map(this.imageFiles.map(image => [image.name, image]));
+        selectedImages.forEach(image => images.set(image.name, image));
+        this.imageFiles = Array.from(images.values());
+        input.value = '';
+        if (this.showingPreview()) {
+            void this.renderPreview();
+        }
+    }
+
+    removeImage(image: File): void {
+        this.imageFiles = this.imageFiles.filter(selected => selected !== image);
+        if (this.showingPreview()) {
+            void this.renderPreview();
+        }
+    }
+
+    togglePreview(): void {
+        if (this.showingPreview()) {
+            this.clearPreview();
+        } else {
+            this.showingPreview.set(true);
+            void this.renderPreview();
+        }
     }
 
     publish(): void {
@@ -164,8 +192,8 @@ export class TutorialsComponent implements OnDestroy {
         }
 
         const editingTutorial = this.editingTutorial();
-        if (!this.title.trim() || !this.summary.trim() || (!editingTutorial && !this.markdownFile)) {
-            this.toastService.error('Campos obrigatórios', 'Preencha título, resumo e selecione o arquivo Markdown.');
+        if (!this.title.trim() || !this.summary.trim() || !this.markdown.trim()) {
+            this.toastService.error('Campos obrigatórios', 'Preencha título, resumo e conteúdo do post.');
             return;
         }
 
@@ -174,9 +202,7 @@ export class TutorialsComponent implements OnDestroy {
         payload.append('category', this.category);
         payload.append('summary', this.summary.trim());
         payload.append('videoUrl', this.videoUrl.trim());
-        if (this.markdownFile) {
-            payload.append('markdownFile', this.markdownFile, this.markdownFile.name);
-        }
+        payload.append('markdownFile', new File([this.markdown], 'tutorial.md', { type: 'text/markdown' }));
         this.imageFiles.forEach(image => payload.append('images', image, image.name));
 
         this.isPublishing.set(true);
@@ -190,9 +216,15 @@ export class TutorialsComponent implements OnDestroy {
                 this.resetForm();
                 this.toastService.success(
                     editingTutorial ? 'Atualizado' : 'Publicado',
-                    editingTutorial ? 'Tutorial atualizado com sucesso.' : 'Tutorial publicado com sucesso.'
+                    editingTutorial ? 'Post atualizado com sucesso.' : 'Post publicado com sucesso.'
                 );
-                void this.router.navigate(['/tutorials', tutorial.category, tutorial.slug]);
+                const currentTutorial = this.tutorial();
+                if (this.isArticle() && currentTutorial?.slug === tutorial.slug && currentTutorial.category === tutorial.category) {
+                    this.clearMarkdownImageUrls();
+                    this.loadTutorial(tutorial.slug);
+                } else {
+                    void this.router.navigate(['/tutorials', tutorial.category, tutorial.slug]);
+                }
             },
             error: (error: HttpErrorResponse) => {
                 this.isPublishing.set(false);
@@ -276,13 +308,95 @@ export class TutorialsComponent implements OnDestroy {
         this.markdownImageUrls = [];
     }
 
+    private async renderPreview(): Promise<void> {
+        const generation = ++this.previewGeneration;
+        const imageUrls: string[] = [];
+        const editingTutorial = this.editingTutorial();
+        const imageFiles = this.imageFiles;
+        let imageLoadFailed = false;
+        const parser = new Marked({ async: true, breaks: false, gfm: true, pedantic: false });
+        parser.use({
+            walkTokens: async token => {
+                if (token.type !== 'image') {
+                    return;
+                }
+
+                const relativeImage = token.href.replace(/^\.\//, '');
+                if (!relativeImage.startsWith('images/')) {
+                    return;
+                }
+
+                let fileName: string;
+                try {
+                    fileName = decodeURIComponent(relativeImage.slice('images/'.length));
+                } catch {
+                    imageLoadFailed = true;
+                    token.href = '';
+                    return;
+                }
+                if (!fileName || fileName.includes('/')) {
+                    imageLoadFailed = true;
+                    token.href = '';
+                    return;
+                }
+
+                const selectedImage = imageFiles.find(image => image.name === fileName);
+                try {
+                    const image = selectedImage ?? (editingTutorial
+                        ? await firstValueFrom(this.tutorialService.getImage(editingTutorial.slug, fileName))
+                        : null);
+                    if (!image) {
+                        imageLoadFailed = true;
+                        token.href = '';
+                        return;
+                    }
+                    const objectUrl = URL.createObjectURL(image);
+                    imageUrls.push(objectUrl);
+                    token.href = objectUrl;
+                } catch {
+                    imageLoadFailed = true;
+                    token.href = '';
+                }
+            }
+        });
+
+        try {
+            const html = await parser.parse(this.markdown);
+            if (generation !== this.previewGeneration) {
+                imageUrls.forEach(url => URL.revokeObjectURL(url));
+                return;
+            }
+            this.previewImageUrls.forEach(url => URL.revokeObjectURL(url));
+            this.previewImageUrls = imageUrls;
+            this.previewMarkdown.set(this.sanitizer.sanitize(SecurityContext.HTML, html) ?? '');
+            if (imageLoadFailed) {
+                this.toastService.error('Pré-visualização incompleta', 'Não foi possível carregar uma ou mais imagens referenciadas.');
+            }
+        } catch {
+            imageUrls.forEach(url => URL.revokeObjectURL(url));
+            if (generation === this.previewGeneration) {
+                this.previewMarkdown.set('');
+                this.toastService.error('Não foi possível pré-visualizar', 'Verifique o conteúdo Markdown e tente novamente.');
+            }
+        }
+    }
+
+    private clearPreview(): void {
+        this.previewGeneration++;
+        this.previewImageUrls.forEach(url => URL.revokeObjectURL(url));
+        this.previewImageUrls = [];
+        this.previewMarkdown.set('');
+        this.showingPreview.set(false);
+    }
+
     resetForm(): void {
+        this.clearPreview();
         this.editingTutorial.set(null);
         this.title = '';
         this.category = this.currentCategory() ?? 'wow';
         this.summary = '';
         this.videoUrl = '';
-        this.markdownFile = null;
+        this.markdown = '';
         this.imageFiles = [];
     }
 

@@ -306,27 +306,27 @@
     overflow-wrap: anywhere;
 }
 
-.article-prose :first-child { margin-top: 0; }
-.article-prose h1,
-.article-prose h2,
-.article-prose h3,
-.article-prose h4 {
+:host ::ng-deep .article-prose :first-child { margin-top: 0; }
+:host ::ng-deep .article-prose h1,
+:host ::ng-deep .article-prose h2,
+:host ::ng-deep .article-prose h3,
+:host ::ng-deep .article-prose h4 {
     margin: 2.2em 0 0.7em;
     color: var(--necro-text);
     line-height: 1.25;
 }
 
-.article-prose h1 { font-size: 2rem; }
-.article-prose h2 { font-size: 1.65rem; }
-.article-prose h3 { font-size: 1.3rem; }
+:host ::ng-deep .article-prose h1 { font-size: 2rem; }
+:host ::ng-deep .article-prose h2 { font-size: 1.65rem; }
+:host ::ng-deep .article-prose h3 { font-size: 1.3rem; }
 
-.article-prose a {
+:host ::ng-deep .article-prose a {
     color: var(--necro-secondary);
     text-decoration-thickness: 1px;
     text-underline-offset: 0.18em;
 }
 
-.article-prose img {
+:host ::ng-deep .article-prose img {
     display: block;
     max-width: 100%;
     height: auto;
@@ -335,14 +335,14 @@
     border-radius: 0.35rem;
 }
 
-.article-prose blockquote {
+:host ::ng-deep .article-prose blockquote {
     margin: 1.5rem 0;
     padding: 0.2rem 1rem;
     border-left: 3px solid var(--necro-primary);
     color: var(--necro-text-muted);
 }
 
-.article-prose pre {
+:host ::ng-deep .article-prose pre {
     overflow-x: auto;
     padding: 1rem;
     border: 1px solid var(--necro-border);
@@ -354,7 +354,7 @@
     line-height: 1.6;
 }
 
-.article-prose :not(pre) > code {
+:host ::ng-deep .article-prose :not(pre) > code {
     padding: 0.12rem 0.35rem;
     border-radius: 0.2rem;
     background: var(--necro-surface-3);
@@ -363,21 +363,21 @@
     font-size: 0.86em;
 }
 
-.article-prose table {
+:host ::ng-deep .article-prose table {
     display: block;
     width: 100%;
     overflow-x: auto;
     border-collapse: collapse;
 }
 
-.article-prose th,
-.article-prose td {
+:host ::ng-deep .article-prose th,
+:host ::ng-deep .article-prose td {
     padding: 0.55rem 0.75rem;
     border: 1px solid var(--necro-border);
     text-align: left;
 }
 
-.article-prose th { background: var(--necro-surface-2); }
+:host ::ng-deep .article-prose th { background: var(--necro-surface-2); }
 
 .tutorial-form {
     display: grid;
@@ -414,8 +414,68 @@
     resize: vertical;
 }
 
-.form-field input[type='file'] {
-    padding: 0.45rem;
+.form-field textarea[name='summary'] {
+    height: 2.7rem;
+    min-height: 2.7rem;
+}
+
+.form-field textarea[name='markdown'] {
+    min-height: 14rem;
+    font-family: Consolas, 'Courier New', monospace;
+}
+
+.markdown-preview {
+    min-height: 14rem;
+    padding: 1rem;
+    border: 1px solid var(--necro-border-hover);
+    border-radius: 0.3rem;
+    background: #0b0e0d;
+    font-weight: 400;
+}
+
+.preview-toggle,
+.remove-image {
+    justify-self: start;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--necro-border-hover);
+    border-radius: 0.3rem;
+    background: var(--necro-surface-2);
+    color: var(--necro-text);
+    cursor: pointer;
+    font: inherit;
+}
+
+.preview-toggle:focus-visible,
+.remove-image:focus-visible {
+    outline: 2px solid var(--necro-primary);
+    outline-offset: 2px;
+}
+
+.preview-toggle:disabled,
+.remove-image:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.selected-images {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.selected-images li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.remove-image {
+    flex-shrink: 0;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.75rem;
 }
 
 .form-field input:focus-visible,
