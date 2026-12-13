@@ -90,25 +90,10 @@
     color: var(--necro-primary);
 }
 
-.tutorial-list-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1.5rem 0 0.75rem;
-    color: var(--necro-text-muted);
-    font-size: 0.8rem;
-}
-
-.tutorial-list-heading__category {
-    color: var(--necro-text);
-}
-
 .tutorial-list {
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    max-width: 52rem;
     padding: 0.5rem 0 2rem;
 }
 
