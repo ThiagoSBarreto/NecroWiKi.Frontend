@@ -86,14 +86,6 @@
             </div>
         </article>
     } @else if (tutorials().length > 0) {
-        <div class="tutorial-list-heading">
-            <span>{{ tutorials().length }} {{ tutorials().length === 1 ? 'post' : 'posts' }}</span>
-            <span>Mais recentes primeiro (criação ou atualização)</span>
-            @if (currentCategory()) {
-                <span class="tutorial-list-heading__category">{{ categoryLabel(currentCategory()!) }}</span>
-            }
-        </div>
-
         <div class="tutorial-list">
             @for (item of tutorials(); track item.slug) {
                 <article class="tutorial-card">
