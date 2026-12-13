@@ -150,7 +150,8 @@
 }
 
 .tutorial-card__open:focus-visible,
-.category-nav button:focus-visible {
+.category-nav button:focus-visible,
+.post-votes > button:focus-visible {
     outline: 2px solid var(--necro-primary);
     outline-offset: 2px;
 }
@@ -183,6 +184,14 @@
     color: var(--necro-text);
     cursor: pointer;
     font: inherit;
+}
+
+.vote-up-selected {
+    color: #58d68d;
+}
+
+.vote-down-selected {
+    color: var(--necro-danger);
 }
 
 .article-votes {

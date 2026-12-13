@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../environments/environment';
-import { TutorialDocument, TutorialListItem } from '../models/tutorial.models';
+import { TutorialDocument, TutorialListItem, TutorialVoteSummary } from '../models/tutorial.models';
 
 @Injectable({ providedIn: 'root' })
 export class TutorialService {
@@ -24,6 +24,12 @@ export class TutorialService {
 
     getTutorial(slug: string): Observable<TutorialDocument> {
         return this.http.get<TutorialDocument>(`${this.apiUrl}tutorials/${encodeURIComponent(slug)}`);
+    }
+
+    vote(slug: string, value: 1 | -1): Observable<TutorialVoteSummary> {
+        return this.http.put<TutorialVoteSummary>(
+            `${this.apiUrl}tutorials/${encodeURIComponent(slug)}/vote`, { value }
+        );
     }
 
     getImage(slug: string, fileName: string): Observable<Blob> {

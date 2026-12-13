@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Marked } from 'marked';
-import { firstValueFrom } from 'rxjs';
+import { finalize, firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { TutorialDocument, TutorialListItem } from '../models/tutorial.models';
@@ -47,6 +47,7 @@ export class TutorialsComponent implements OnDestroy {
     readonly editingTutorial = signal<TutorialDocument | null>(null);
     readonly showingPreview = signal(false);
     readonly previewMarkdown = signal('');
+    readonly votingPosts = signal<ReadonlySet<string>>(new Set());
 
     readonly categories: TutorialCategory[] = [
         { value: 'wow', label: 'World of Warcraft', color: 'gold' },
@@ -415,18 +416,26 @@ export class TutorialsComponent implements OnDestroy {
     }
 
     private votePost(article: TutorialListItem, direction: 'up' | 'down'): void {
-        if (article.upvoted || article.downvoted) {
+        if (this.votingPosts().has(article.slug)) {
             return;
         }
-        const vote = {
-            upvoted: direction === 'up',
-            downvoted: direction === 'down',
-            upvotes: (article.upvotes ?? 0) + (direction === 'up' ? 1 : 0),
-            downvotes: (article.downvotes ?? 0) + (direction === 'down' ? 1 : 0)
-        };
-        this.tutorials.update(items => items.map(item =>
-            item.slug === article.slug ? { ...item, ...vote } : item));
-        this.tutorial.update(current =>
-            current?.slug === article.slug ? { ...current, ...vote } : current);
+        this.votingPosts.update(posts => new Set(posts).add(article.slug));
+        this.tutorialService.vote(article.slug, direction === 'up' ? 1 : -1).pipe(
+            takeUntilDestroyed(this.destroyRef),
+            finalize(() => this.votingPosts.update(posts => {
+                const next = new Set(posts);
+                next.delete(article.slug);
+                return next;
+            }))
+        ).subscribe({
+            next: vote => {
+                this.tutorials.update(items => items.map(item =>
+                    item.slug === article.slug ? { ...item, ...vote } : item));
+                this.tutorial.update(current =>
+                    current?.slug === article.slug ? { ...current, ...vote } : current);
+            },
+            error: (error: HttpErrorResponse) =>
+                this.toastService.error('Não foi possível registrar o voto', this.apiErrorMessage(error))
+        });
     }
 }

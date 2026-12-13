@@ -76,10 +76,13 @@
             }
 
             <div class="article-prose" [innerHTML]="renderedMarkdown()"></div>
-            <small>Votos apenas nesta visualização; não são salvos.</small>
             <div class="post-votes article-votes" aria-label="Contagens de votos">
-                <button type="button" [attr.aria-label]="'Curtidas: ' + (article.upvotes || 0)" (click)="upvotePost(article)"><i class="pi pi-thumbs-up" aria-hidden="true"></i> {{ article.upvotes || 0 }}</button>
-                <button type="button" [attr.aria-label]="'Não curtidas: ' + (article.downvotes || 0)" (click)="downvotePost(article)"><i class="pi pi-thumbs-down" aria-hidden="true"></i> {{ article.downvotes || 0 }}</button>
+                <button type="button" [attr.aria-label]="'Curtidas: ' + article.upvotes"
+                    [attr.aria-pressed]="article.upvoted" [disabled]="votingPosts().has(article.slug)"
+                    (click)="upvotePost(article)"><i class="pi pi-thumbs-up" [class.vote-up-selected]="article.upvoted" aria-hidden="true"></i> {{ article.upvotes }}</button>
+                <button type="button" [attr.aria-label]="'Não curtidas: ' + article.downvotes"
+                    [attr.aria-pressed]="article.downvoted" [disabled]="votingPosts().has(article.slug)"
+                    (click)="downvotePost(article)"><i class="pi pi-thumbs-down" [class.vote-down-selected]="article.downvoted" aria-hidden="true"></i> {{ article.downvotes }}</button>
             </div>
         </article>
     } @else if (tutorials().length > 0) {
@@ -111,10 +114,13 @@
                             <span class="tutorial-card__read">Ler post <i class="pi pi-arrow-up-right" aria-hidden="true"></i></span>
                         </span>
                     </button>
-                    <small>Votos apenas nesta visualização; não são salvos.</small>
                     <div class="post-votes" aria-label="Contagens de votos">
-                        <button type="button" [attr.aria-label]="'Curtidas: ' + (item.upvotes || 0)" (click)="upvotePost(item)"><i class="pi pi-thumbs-up" aria-hidden="true"></i> {{ item.upvotes || 0 }}</button>
-                        <button type="button" [attr.aria-label]="'Não curtidas: ' + (item.downvotes || 0)" (click)="downvotePost(item)"><i class="pi pi-thumbs-down" aria-hidden="true"></i> {{ item.downvotes || 0 }}</button>
+                        <button type="button" [attr.aria-label]="'Curtidas: ' + item.upvotes"
+                            [attr.aria-pressed]="item.upvoted" [disabled]="votingPosts().has(item.slug)"
+                            (click)="upvotePost(item)"><i class="pi pi-thumbs-up" [class.vote-up-selected]="item.upvoted" aria-hidden="true"></i> {{ item.upvotes }}</button>
+                        <button type="button" [attr.aria-label]="'Não curtidas: ' + item.downvotes"
+                            [attr.aria-pressed]="item.downvoted" [disabled]="votingPosts().has(item.slug)"
+                            (click)="downvotePost(item)"><i class="pi pi-thumbs-down" [class.vote-down-selected]="item.downvoted" aria-hidden="true"></i> {{ item.downvotes }}</button>
                     </div>
                 </article>
             }

@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import { NEVER, of, Subject } from 'rxjs';
+import { NEVER, of, Subject, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { vi } from 'vitest';
 
 import { TutorialDocument } from '../models/tutorial.models';
@@ -35,6 +36,7 @@ describe('TutorialsComponent editor', () => {
         getImage: ReturnType<typeof vi.fn>;
         publishTutorial: ReturnType<typeof vi.fn>;
         updateTutorial: ReturnType<typeof vi.fn>;
+        vote: ReturnType<typeof vi.fn>;
     };
     let toast: { error: ReturnType<typeof vi.fn>; success: ReturnType<typeof vi.fn> };
 
@@ -44,7 +46,8 @@ describe('TutorialsComponent editor', () => {
             getTutorial: vi.fn().mockReturnValue(of(tutorial)),
             getImage: vi.fn(),
             publishTutorial: vi.fn().mockReturnValue(NEVER),
-            updateTutorial: vi.fn().mockReturnValue(NEVER)
+            updateTutorial: vi.fn().mockReturnValue(NEVER),
+            vote: vi.fn()
         };
         toast = { error: vi.fn(), success: vi.fn() };
         await TestBed.configureTestingModule({
@@ -99,6 +102,7 @@ describe('TutorialsComponent editor', () => {
     });
 
     it('shows creation date and vote counts below the article', () => {
+        service.vote.mockReturnValue(of({ upvotes: 13, downvotes: 3, upvoted: true, downvoted: false }));
         component.isArticle.set(true);
         component.tutorial.set({ ...tutorial });
         component.loading.set(false);
@@ -113,10 +117,12 @@ describe('TutorialsComponent editor', () => {
         expect(upvoteButton.disabled).toBe(false);
         upvoteButton.click();
         fixture.detectChanges();
+        expect(service.vote).toHaveBeenCalledWith(tutorial.slug, 1);
         expect(upvoteButton.textContent.trim()).toBe('13');
     });
 
     it('handles a downvote when clicking the article button', () => {
+        service.vote.mockReturnValue(of({ upvotes: 12, downvotes: 4, upvoted: false, downvoted: true }));
         component.isArticle.set(true);
         component.tutorial.set({ ...tutorial });
         component.loading.set(false);
@@ -126,11 +132,16 @@ describe('TutorialsComponent editor', () => {
         expect(button.disabled).toBe(false);
         button.click();
         fixture.detectChanges();
+        expect(service.vote).toHaveBeenCalledWith(tutorial.slug, -1);
         expect(button.textContent.trim()).toBe('4');
     });
 
-    it('shows zero on the card when vote counts are absent', () => {
-        service.getTutorials.mockReturnValue(of([{ ...tutorial, upvotes: undefined, downvotes: undefined }]));
+    it('replaces an upvote with a downvote using the server counts', () => {
+        service.getTutorials.mockReturnValue(of([{ ...tutorial, upvotes: 0, downvotes: 0 }]));
+        service.vote
+            .mockReturnValueOnce(of({ upvotes: 1, downvotes: 0, upvoted: true, downvoted: false }))
+            .mockReturnValueOnce(of({ upvotes: 0, downvotes: 1, upvoted: false, downvoted: true }))
+            .mockReturnValueOnce(of({ upvotes: 1, downvotes: 0, upvoted: true, downvoted: false }));
         component.onSearchChange('');
         fixture.detectChanges();
 
@@ -142,9 +153,42 @@ describe('TutorialsComponent editor', () => {
         buttons[0].click();
         fixture.detectChanges();
         expect(buttons[0].textContent.trim()).toBe('1');
+        expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+        expect(getComputedStyle(buttons[0].querySelector('i')).color).toBe('rgb(88, 214, 141)');
         buttons[1].click();
         fixture.detectChanges();
+        expect(buttons[0].textContent.trim()).toBe('0');
+        expect(buttons[1].textContent.trim()).toBe('1');
+        expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
+        expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+        expect(getComputedStyle(buttons[1].querySelector('i')).color).toBe('var(--necro-danger)');
+        buttons[0].click();
+        fixture.detectChanges();
+        expect(buttons[0].textContent.trim()).toBe('1');
         expect(buttons[1].textContent.trim()).toBe('0');
+        expect(service.vote.mock.calls).toEqual([['guia', 1], ['guia', -1], ['guia', 1]]);
+    });
+
+    it('waits for the vote response and reports failures without changing counts', () => {
+        const request = new Subject<never>();
+        service.getTutorials.mockReturnValue(of([tutorial]));
+        service.vote.mockReturnValueOnce(request).mockReturnValueOnce(throwError(() =>
+            new HttpErrorResponse({ status: 500 })));
+        component.onSearchChange('');
+        fixture.detectChanges();
+        const buttons = fixture.nativeElement.querySelectorAll('.tutorial-card .post-votes button');
+        buttons[0].click();
+        fixture.detectChanges();
+        expect(buttons[0].disabled).toBe(true);
+        expect(buttons[1].disabled).toBe(true);
+        expect(buttons[0].textContent.trim()).toBe('12');
+        request.error(new HttpErrorResponse({ status: 500 }));
+        fixture.detectChanges();
+        expect(buttons[0].disabled).toBe(false);
+        expect(buttons[0].textContent.trim()).toBe('12');
+        expect(toast.error).toHaveBeenCalled();
+        buttons[1].click();
+        expect(service.vote).toHaveBeenCalledTimes(2);
     });
 
     it('uses the update date when the API does not provide a creation date', () => {

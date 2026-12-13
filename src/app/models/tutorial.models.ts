@@ -9,11 +9,13 @@ export interface TutorialListItem {
     ownerName: string;
     createdAt?: string;
     updatedAt: string;
-    upvotes?: number;
-    downvotes?: number;
-    upvoted?: boolean;
-    downvoted?: boolean;
+    upvotes: number;
+    downvotes: number;
+    upvoted: boolean;
+    downvoted: boolean;
 }
+
+export type TutorialVoteSummary = Pick<TutorialListItem, 'upvotes' | 'downvotes' | 'upvoted' | 'downvoted'>;
 
 export interface TutorialDocument extends TutorialListItem {
     markdown: string;
