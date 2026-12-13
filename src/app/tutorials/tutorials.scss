@@ -615,6 +615,27 @@
     border-bottom: 1px solid var(--necro-border);
 }
 
+.comment-replies {
+    margin: 1.25rem 0 0 0.5rem;
+    padding-left: 1rem;
+    border-left: 1px solid var(--necro-border-hover);
+}
+
+.comment-replies .article-comment:last-child {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.comment-removed {
+    color: var(--necro-text-muted);
+    font-style: italic;
+}
+
+.comment-votes {
+    margin-top: 0.75rem;
+}
+
 .article-comment__meta {
     display: flex;
     flex-wrap: wrap;

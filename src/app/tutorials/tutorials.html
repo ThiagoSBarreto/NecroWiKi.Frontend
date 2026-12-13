@@ -89,10 +89,13 @@
             </div>
 
             <section class="article-comments" aria-labelledby="comments-heading">
-                <hr class="comments-divider" />
-                <h3 id="comments-heading">Comentários ({{ article.comments }})</h3>
-                @for (comment of renderedComments(); track comment.id) {
+                <ng-container *ngTemplateOutlet="commentThread; context: { $implicit: renderedComments() }"></ng-container>
+                <ng-template #commentThread let-comments>
+                  @for (comment of comments; track comment.id) {
                     <article class="article-comment">
+                      @if (comment.isDeleted) {
+                        <p class="comment-removed">[comentário removido]</p>
+                      } @else {
                         <header class="article-comment__meta">
                             <span><strong>{{ comment.ownerName }}</strong>
                                 <time [attr.datetime]="comment.createdAt">{{ comment.createdAt | date: 'medium' }}</time>
@@ -111,23 +114,41 @@
                             }
                         </header>
                         <div class="article-prose" [innerHTML]="comment.renderedMarkdown"></div>
+                        <div class="post-votes comment-votes" aria-label="Votos do comentário">
+                            <button type="button" [attr.aria-label]="'Curtidas: ' + comment.upvotes"
+                                [attr.aria-pressed]="comment.upvoted"
+                                [disabled]="votingCommentIds().has(comment.id) || deletingCommentIds().has(comment.id)"
+                                (click)="voteComment(comment, 1)"><i class="pi pi-thumbs-up" [class.vote-up-selected]="comment.upvoted" aria-hidden="true"></i> {{ comment.upvotes }}</button>
+                            <button type="button" [attr.aria-label]="'Não curtidas: ' + comment.downvotes"
+                                [attr.aria-pressed]="comment.downvoted"
+                                [disabled]="votingCommentIds().has(comment.id) || deletingCommentIds().has(comment.id)"
+                                (click)="voteComment(comment, -1)"><i class="pi pi-thumbs-down" [class.vote-down-selected]="comment.downvoted" aria-hidden="true"></i> {{ comment.downvotes }}</button>
+                            <button type="button" [disabled]="isSavingComment() || deletingCommentIds().has(comment.id)"
+                                (click)="replyToComment(comment)">Responder</button>
+                        </div>
+                      }
+                      @if (comment.replies.length) {
+                        <div class="comment-replies">
+                            <ng-container *ngTemplateOutlet="commentThread; context: { $implicit: comment.replies }"></ng-container>
+                        </div>
+                      }
                     </article>
-                }
+                  }
+                </ng-template>
 
                 <form class="comment-form" (ngSubmit)="saveComment()">
                     <label class="form-field">
-                        <span>{{ editingCommentId() === null ? 'Escreva um comentário em Markdown' : 'Editar comentário' }}</span>
-                        <textarea name="commentMarkdown" [(ngModel)]="commentMarkdown" rows="5" required
+                        <textarea #commentEditor name="commentMarkdown" [(ngModel)]="commentMarkdown" rows="5" required
                             placeholder="Compartilhe sua opinião..."
                             [disabled]="isSavingComment() || isEditingCommentDeleting()"></textarea>
                     </label>
                     <div class="comment-form__actions">
-                        @if (editingCommentId() !== null) {
-                            <p-button label="Cancelar edição" severity="secondary" [outlined]="true" type="button"
+                        @if (editingCommentId() !== null || replyingTo() !== null) {
+                            <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button"
                                 [disabled]="isSavingComment() || isEditingCommentDeleting()"
                                 (onClick)="cancelCommentEdit()"></p-button>
                         }
-                        <p-button [label]="isSavingComment() ? 'Salvando...' : editingCommentId() === null ? 'Comentar' : 'Salvar comentário'"
+                        <p-button [label]="isSavingComment() ? 'Salvando...' : editingCommentId() !== null ? 'Salvar comentário' : replyingTo() ? 'Responder' : 'Comentar'"
                             icon="pi pi-send" type="submit"
                             [disabled]="isSavingComment() || isEditingCommentDeleting()"></p-button>
                     </div>

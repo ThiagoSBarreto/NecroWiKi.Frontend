@@ -60,6 +60,7 @@ Signed-in users can search tutorials and manage their own articles; Admins can m
 Tutorial URLs use the numeric post ID. Save states are associated with the numeric account ID; previous UUID-based saves and tutorial folders are not migrated.
 Posts use the creation date when available, otherwise the update date. Votes are saved per account and post; users can change between upvote and downvote.
 Posts display their comment count in the feed and article. Comments are Markdown files stored in each post's `comments` directory, shown in creation order with their author's name; users can edit or delete their own comments and Admins can manage any comment.
+Users can vote on comments and replies, with one changeable vote per account and comment. Replies are nested under their parent and stored in `comments/reply`; deleted comments remain visible as `[comentário removido]` to preserve the discussion. The count excludes removed comments.
 
 ### EmulatorJS
 

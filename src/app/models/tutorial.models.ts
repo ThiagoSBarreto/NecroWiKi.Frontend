@@ -29,4 +29,10 @@ export interface TutorialComment {
     createdAt: string;
     updatedAt: string;
     markdown: string;
+    parentId: number | null;
+    isDeleted: boolean;
+    upvotes: number;
+    downvotes: number;
+    upvoted: boolean;
+    downvoted: boolean;
 }

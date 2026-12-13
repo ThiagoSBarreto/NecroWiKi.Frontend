@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnDestroy, SecurityContext, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, OnDestroy, SecurityContext, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -24,6 +24,7 @@ interface TutorialCategory {
 
 interface TutorialCommentView extends TutorialComment {
     renderedMarkdown: string;
+    replies: TutorialCommentView[];
 }
 
 @Component({
@@ -59,6 +60,9 @@ export class TutorialsComponent implements OnDestroy {
     readonly comments = signal<TutorialComment[]>([]);
     readonly renderedComments = signal<TutorialCommentView[]>([]);
     readonly editingCommentId = signal<number | null>(null);
+    readonly replyingTo = signal<TutorialComment | null>(null);
+    readonly votingCommentIds = signal<ReadonlySet<number>>(new Set());
+    readonly commentEditor = viewChild<ElementRef<HTMLTextAreaElement>>('commentEditor');
     readonly isSavingComment = signal(false);
     readonly deletingCommentIds = signal<ReadonlySet<number>>(new Set());
 
@@ -98,6 +102,7 @@ export class TutorialsComponent implements OnDestroy {
             this.comments.set([]);
             this.renderedComments.set([]);
             this.editingCommentId.set(null);
+            this.replyingTo.set(null);
             this.commentMarkdown = '';
             this.commentLoadGeneration++;
             this.commentRenderGeneration++;
@@ -130,7 +135,7 @@ export class TutorialsComponent implements OnDestroy {
     }
 
     canManageComment(comment: TutorialComment): boolean {
-        return this.authService.isAdmin() || this.authService.account()?.id === comment.ownerId;
+        return !comment.isDeleted && (this.authService.isAdmin() || this.authService.account()?.id === comment.ownerId);
     }
 
     isEditingCommentDeleting(): boolean {
@@ -143,7 +148,17 @@ export class TutorialsComponent implements OnDestroy {
             return;
         }
         this.editingCommentId.set(comment.id);
+        this.replyingTo.set(null);
         this.commentMarkdown = comment.markdown;
+        this.commentEditor()?.nativeElement.focus();
+    }
+
+    replyToComment(comment: TutorialComment): void {
+        if (this.isSavingComment()) return;
+        this.editingCommentId.set(null);
+        this.replyingTo.set(comment);
+        this.commentMarkdown = '';
+        this.commentEditor()?.nativeElement.focus();
     }
 
     deleteComment(comment: TutorialComment): void {
@@ -182,7 +197,9 @@ export class TutorialsComponent implements OnDestroy {
         ).subscribe({
             next: () => {
                 if (this.tutorial()?.slug === slug) {
-                    this.setComments(this.comments().filter(item => item.id !== comment.id));
+                    this.setComments(this.comments().map(item => item.id === comment.id
+                        ? { ...item, isDeleted: true, markdown: '', upvotes: 0, downvotes: 0, upvoted: false, downvoted: false }
+                        : item));
                 }
                 if (this.editingCommentId() === comment.id) {
                     this.cancelCommentEdit();
@@ -196,6 +213,7 @@ export class TutorialsComponent implements OnDestroy {
 
     cancelCommentEdit(): void {
         this.editingCommentId.set(null);
+        this.replyingTo.set(null);
         this.commentMarkdown = '';
     }
 
@@ -207,6 +225,7 @@ export class TutorialsComponent implements OnDestroy {
         const article = this.tutorial();
         const markdown = this.commentMarkdown.trim();
         const commentId = this.editingCommentId();
+        const parentId = this.replyingTo()?.id;
         if (commentId !== null && this.deletingCommentIds().has(commentId)) {
             return;
         }
@@ -217,6 +236,9 @@ export class TutorialsComponent implements OnDestroy {
 
         const payload = new FormData();
         payload.append('markdownFile', new File([markdown], 'comment.md', { type: 'text/markdown' }));
+        if (commentId === null && parentId !== undefined) {
+            payload.append('parentId', String(parentId));
+        }
         const request = commentId === null
             ? this.tutorialService.createComment(article.slug, payload)
             : this.tutorialService.updateComment(article.slug, commentId, payload);
@@ -227,6 +249,7 @@ export class TutorialsComponent implements OnDestroy {
             finalize(() => this.isSavingComment.set(false))
         ).subscribe({
             next: savedComment => {
+                if (this.tutorial()?.slug !== article.slug) return;
                 const nextComments = commentId === null
                     ? [...this.comments(), savedComment]
                     : this.comments().map(comment => comment.id === savedComment.id ? savedComment : comment);
@@ -239,6 +262,29 @@ export class TutorialsComponent implements OnDestroy {
             },
             error: (error: HttpErrorResponse) =>
                 this.toastService.error('Não foi possível salvar o comentário', this.apiErrorMessage(error))
+        });
+    }
+
+    voteComment(comment: TutorialComment, value: 1 | -1): void {
+        const slug = this.tutorial()?.slug;
+        if (!slug || comment.isDeleted || this.votingCommentIds().has(comment.id)) return;
+        this.votingCommentIds.update(ids => new Set(ids).add(comment.id));
+        this.tutorialService.voteComment(slug, comment.id, value).pipe(
+            takeUntilDestroyed(this.destroyRef),
+            finalize(() => this.votingCommentIds.update(ids => {
+                const next = new Set(ids);
+                next.delete(comment.id);
+                return next;
+            }))
+        ).subscribe({
+            next: vote => {
+                if (this.tutorial()?.slug === slug) {
+                    this.setComments(this.comments().map(item =>
+                        item.id === comment.id && !item.isDeleted ? { ...item, ...vote } : item));
+                }
+            },
+            error: (error: HttpErrorResponse) =>
+                this.toastService.error('Não foi possível registrar o voto', this.apiErrorMessage(error))
         });
     }
 
@@ -433,23 +479,32 @@ export class TutorialsComponent implements OnDestroy {
             (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id - b.id
         );
         this.comments.set(orderedComments);
-        this.tutorial.update(article => article ? { ...article, comments: orderedComments.length } : article);
+        const count = orderedComments.filter(comment => !comment.isDeleted).length;
+        this.tutorial.update(article => article ? { ...article, comments: count } : article);
         this.tutorials.update(items => items.map(item =>
-            item.slug === this.tutorial()?.slug ? { ...item, comments: orderedComments.length } : item));
+            item.slug === this.tutorial()?.slug ? { ...item, comments: count } : item));
         void this.renderComments(orderedComments);
     }
 
     private async renderComments(comments: TutorialComment[]): Promise<void> {
         const generation = ++this.commentRenderGeneration;
         const parser = new Marked({ async: true, breaks: false, gfm: true, pedantic: false });
-        const rendered = await Promise.all(comments.map(async comment => ({
+        const rendered: TutorialCommentView[] = await Promise.all(comments.map(async comment => ({
             ...comment,
             renderedMarkdown: this.sanitizer.sanitize(
                 SecurityContext.HTML, await parser.parse(comment.markdown)
-            ) ?? ''
+            ) ?? '',
+            replies: []
         })));
         if (generation === this.commentRenderGeneration) {
-            this.renderedComments.set(rendered);
+            const byId = new Map(rendered.map(comment => [comment.id, comment]));
+            const roots: TutorialCommentView[] = [];
+            for (const comment of rendered) {
+                const parent = comment.parentId === null ? undefined : byId.get(comment.parentId);
+                if (parent) parent.replies.push(comment);
+                else roots.push(comment);
+            }
+            this.renderedComments.set(roots);
         }
     }
 
