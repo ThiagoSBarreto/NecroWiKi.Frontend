@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../environments/environment';
-import { TutorialDocument, TutorialListItem, TutorialVoteSummary } from '../models/tutorial.models';
+import { TutorialComment, TutorialDocument, TutorialListItem, TutorialVoteSummary } from '../models/tutorial.models';
 
 @Injectable({ providedIn: 'root' })
 export class TutorialService {
@@ -24,6 +24,30 @@ export class TutorialService {
 
     getTutorial(slug: string): Observable<TutorialDocument> {
         return this.http.get<TutorialDocument>(`${this.apiUrl}tutorials/${encodeURIComponent(slug)}`);
+    }
+
+    getComments(slug: string): Observable<TutorialComment[]> {
+        return this.http.get<TutorialComment[]>(
+            `${this.apiUrl}tutorials/${encodeURIComponent(slug)}/comments`
+        );
+    }
+
+    createComment(slug: string, payload: FormData): Observable<TutorialComment> {
+        return this.http.post<TutorialComment>(
+            `${this.apiUrl}tutorials/${encodeURIComponent(slug)}/comments`, payload
+        );
+    }
+
+    updateComment(slug: string, commentId: number, payload: FormData): Observable<TutorialComment> {
+        return this.http.put<TutorialComment>(
+            `${this.apiUrl}tutorials/${encodeURIComponent(slug)}/comments/${commentId}`, payload
+        );
+    }
+
+    deleteComment(slug: string, commentId: number): Observable<void> {
+        return this.http.delete<void>(
+            `${this.apiUrl}tutorials/${encodeURIComponent(slug)}/comments/${commentId}`
+        );
     }
 
     vote(slug: string, value: 1 | -1): Observable<TutorialVoteSummary> {

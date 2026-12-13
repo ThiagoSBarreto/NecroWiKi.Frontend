@@ -3,8 +3,9 @@ import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { NEVER, of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { vi } from 'vitest';
+import { ConfirmationService } from 'primeng/api';
 
-import { TutorialDocument } from '../models/tutorial.models';
+import { TutorialComment, TutorialDocument } from '../models/tutorial.models';
 import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
 import { TutorialService } from '../services/tutorial.service';
@@ -28,27 +29,40 @@ describe('TutorialsComponent editor', () => {
         downvotes: 3,
         upvoted: false,
         downvoted: false,
+        comments: 0,
         markdown: '# Conteúdo original'
     };
     let service: {
         getTutorials: ReturnType<typeof vi.fn>;
         getTutorial: ReturnType<typeof vi.fn>;
+        getComments: ReturnType<typeof vi.fn>;
+        createComment: ReturnType<typeof vi.fn>;
+        updateComment: ReturnType<typeof vi.fn>;
+        deleteComment: ReturnType<typeof vi.fn>;
         getImage: ReturnType<typeof vi.fn>;
         publishTutorial: ReturnType<typeof vi.fn>;
         updateTutorial: ReturnType<typeof vi.fn>;
+        deleteTutorial: ReturnType<typeof vi.fn>;
         vote: ReturnType<typeof vi.fn>;
     };
+    let confirmation: { confirm: ReturnType<typeof vi.fn> };
     let toast: { error: ReturnType<typeof vi.fn>; success: ReturnType<typeof vi.fn> };
 
     beforeEach(async () => {
         service = {
             getTutorials: vi.fn().mockReturnValue(of([])),
             getTutorial: vi.fn().mockReturnValue(of(tutorial)),
+            getComments: vi.fn().mockReturnValue(of([])),
+            createComment: vi.fn(),
+            updateComment: vi.fn(),
+            deleteComment: vi.fn(),
             getImage: vi.fn(),
             publishTutorial: vi.fn().mockReturnValue(NEVER),
             updateTutorial: vi.fn().mockReturnValue(NEVER),
+            deleteTutorial: vi.fn(),
             vote: vi.fn()
         };
+        confirmation = { confirm: vi.fn() };
         toast = { error: vi.fn(), success: vi.fn() };
         await TestBed.configureTestingModule({
             imports: [TutorialsComponent],
@@ -56,6 +70,7 @@ describe('TutorialsComponent editor', () => {
                 { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({})) } },
                 { provide: Router, useValue: { navigate: vi.fn() } },
                 { provide: TutorialService, useValue: service },
+                { provide: ConfirmationService, useValue: confirmation },
                 { provide: ToastService, useValue: toast },
                 { provide: AuthService, useValue: { isAdmin: () => false, account: () => null } }
             ]
@@ -95,6 +110,7 @@ describe('TutorialsComponent editor', () => {
         expect(cards[0].querySelector('time').getAttribute('datetime')).toBe('2026-06-01');
         expect(cards[0].querySelector('.post-votes button:first-child').textContent.trim()).toBe('0');
         expect(cards[0].querySelector('.post-votes button:last-child').textContent.trim()).toBe('2');
+        expect(cards[0].querySelector('.comment-count').textContent.trim()).toBe('0');
         expect(cards[0].querySelector('.post-votes button').disabled).toBe(false);
         expect(cards[0].querySelector('.post-votes button:last-child').disabled).toBe(false);
         cards[0].querySelector('.tutorial-card__open').click();
@@ -109,7 +125,8 @@ describe('TutorialsComponent editor', () => {
         fixture.detectChanges();
 
         const article = fixture.nativeElement.querySelector('.tutorial-article');
-        expect(article.lastElementChild.classList.contains('article-votes')).toBe(true);
+        expect(article.querySelector('.article-votes')).not.toBeNull();
+        expect(article.querySelector('.article-votes .comment-count').textContent.trim()).toBe('0');
         expect(article.querySelector('time').getAttribute('datetime')).toBe(tutorial.createdAt);
         expect(article.querySelector('.article-votes button:first-child').textContent.trim()).toBe('12');
         expect(article.querySelector('.article-votes button:last-child').textContent.trim()).toBe('3');
@@ -134,6 +151,83 @@ describe('TutorialsComponent editor', () => {
         fixture.detectChanges();
         expect(service.vote).toHaveBeenCalledWith(tutorial.slug, -1);
         expect(button.textContent.trim()).toBe('4');
+    });
+
+    it('creates a Markdown comment, updates its count and limits editing to its owner or an admin', async () => {
+        const comment: TutorialComment = {
+            id: 8,
+            ownerId: 1,
+            ownerName: 'Autor do comentário',
+            createdAt: '2026-03-01T10:00:00Z',
+            updatedAt: '2026-03-01T10:00:00Z',
+            markdown: '**Comentário**'
+        };
+        vi.spyOn(TestBed.inject(AuthService), 'account').mockReturnValue({
+            id: 1, userName: 'Autor', role: 'User'
+        });
+        service.createComment.mockReturnValue(of(comment));
+        component.isArticle.set(true);
+        component.loading.set(false);
+        component.tutorial.set({ ...tutorial });
+        component.commentMarkdown = comment.markdown;
+        component.saveComment();
+        expect(service.createComment).toHaveBeenCalledWith(
+            tutorial.slug, expect.any(FormData)
+        );
+        const payload = service.createComment.mock.calls[0][1] as FormData;
+        expect(await readFile(payload.get('markdownFile') as File)).toBe(comment.markdown);
+        expect(component.comments()).toEqual([comment]);
+        expect(component.tutorial()?.comments).toBe(1);
+        expect(component.canManageComment(comment)).toBe(true);
+        expect(component.canManageComment({ ...comment, ownerId: 2 })).toBe(false);
+        fixture.detectChanges();
+        await vi.waitFor(() => expect(fixture.nativeElement.querySelector('.article-comment')).not.toBeNull());
+        expect(fixture.nativeElement.querySelector('.article-comment__meta').textContent).toContain(comment.ownerName);
+        expect(fixture.nativeElement.querySelector('.article-comment .comment-edit')).not.toBeNull();
+    });
+
+    it('confirms comment deletion and removes it from the article and count', () => {
+        const comment: TutorialComment = {
+            id: 8,
+            ownerId: 1,
+            ownerName: 'Autor do comentário',
+            createdAt: '2026-03-01T10:00:00Z',
+            updatedAt: '2026-03-01T10:00:00Z',
+            markdown: 'Comentário'
+        };
+        vi.spyOn(TestBed.inject(AuthService), 'account').mockReturnValue({
+            id: 1, userName: 'Autor', role: 'User'
+        });
+        service.deleteComment.mockReturnValue(of(undefined));
+        component.tutorial.set({ ...tutorial, comments: 1 });
+        component.comments.set([comment]);
+
+        component.deleteComment(comment);
+
+        expect(confirmation.confirm).toHaveBeenCalledWith(expect.objectContaining({
+            header: 'Excluir comentário',
+            message: 'Excluir o comentário de Autor do comentário? Esta ação não pode ser desfeita.',
+            acceptLabel: 'Excluir',
+            rejectLabel: 'Cancelar'
+        }));
+        confirmation.confirm.mock.calls[0][0].accept();
+        expect(service.deleteComment).toHaveBeenCalledWith(tutorial.slug, comment.id);
+        expect(component.comments()).toEqual([]);
+        expect(component.tutorial()?.comments).toBe(0);
+        expect(toast.success).toHaveBeenCalledWith('Comentário excluído', 'O comentário foi removido.');
+    });
+
+    it('uses the Angular confirmation dialog before deleting a post', () => {
+        service.deleteTutorial.mockReturnValue(of(undefined));
+        component.deleteTutorial(tutorial);
+
+        expect(confirmation.confirm).toHaveBeenCalledWith(expect.objectContaining({
+            header: 'Excluir post',
+            message: 'Excluir o post "Guia"? Esta ação não pode ser desfeita.'
+        }));
+        confirmation.confirm.mock.calls[0][0].accept();
+        expect(service.deleteTutorial).toHaveBeenCalledWith(tutorial.slug);
+        expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/tutorials', 'wow']);
     });
 
     it('replaces an upvote with a downvote using the server counts', () => {

@@ -8,8 +8,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Marked } from 'marked';
 import { finalize, firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { TutorialDocument, TutorialListItem } from '../models/tutorial.models';
+import { ConfirmationService } from 'primeng/api';
+import { TutorialComment, TutorialDocument, TutorialListItem } from '../models/tutorial.models';
 import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
 import { TutorialService } from '../services/tutorial.service';
@@ -20,9 +22,14 @@ interface TutorialCategory {
     color: string;
 }
 
+interface TutorialCommentView extends TutorialComment {
+    renderedMarkdown: string;
+}
+
 @Component({
     selector: 'app-tutorials',
-    imports: [CommonModule, FormsModule, ButtonModule, DialogModule],
+    imports: [CommonModule, FormsModule, ButtonModule, ConfirmDialogModule, DialogModule],
+    providers: [ConfirmationService],
     templateUrl: './tutorials.html',
     styleUrl: './tutorials.scss',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -35,6 +42,7 @@ export class TutorialsComponent implements OnDestroy {
     private readonly toastService = inject(ToastService);
     private readonly sanitizer = inject(DomSanitizer);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly confirmationService = inject(ConfirmationService);
 
     readonly tutorials = signal<TutorialListItem[]>([]);
     readonly tutorial = signal<TutorialDocument | null>(null);
@@ -48,14 +56,19 @@ export class TutorialsComponent implements OnDestroy {
     readonly showingPreview = signal(false);
     readonly previewMarkdown = signal('');
     readonly votingPosts = signal<ReadonlySet<string>>(new Set());
+    readonly comments = signal<TutorialComment[]>([]);
+    readonly renderedComments = signal<TutorialCommentView[]>([]);
+    readonly editingCommentId = signal<number | null>(null);
+    readonly isSavingComment = signal(false);
+    readonly deletingCommentIds = signal<ReadonlySet<number>>(new Set());
 
     readonly categories: TutorialCategory[] = [
+        { value: 'blog', label: 'Blog', color: 'lime' },
         { value: 'wow', label: 'World of Warcraft', color: 'gold' },
         { value: 'ragnarok', label: 'Ragnarok', color: 'cyan' },
         { value: 'warcraft3', label: 'Warcraft III', color: 'red' },
         { value: 'diablo2', label: 'Diablo II', color: 'crimson' },
-        { value: 'arcade', label: 'Arcade', color: 'green' },
-        { value: 'blog', label: 'Blog', color: 'lime' }
+        { value: 'arcade', label: 'Arcade', color: 'green' }
     ];
 
     showCreateDialog = false;
@@ -64,11 +77,14 @@ export class TutorialsComponent implements OnDestroy {
     summary = '';
     videoUrl = '';
     markdown = '';
+    commentMarkdown = '';
     imageFiles: File[] = [];
     searchTerm = '';
     private markdownImageUrls: string[] = [];
     private previewImageUrls: string[] = [];
     private previewGeneration = 0;
+    private commentLoadGeneration = 0;
+    private commentRenderGeneration = 0;
 
     constructor() {
         this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
@@ -79,6 +95,12 @@ export class TutorialsComponent implements OnDestroy {
             this.isArticle.set(slug !== null);
             this.errorMessage.set('');
             this.loading.set(true);
+            this.comments.set([]);
+            this.renderedComments.set([]);
+            this.editingCommentId.set(null);
+            this.commentMarkdown = '';
+            this.commentLoadGeneration++;
+            this.commentRenderGeneration++;
 
             if (slug) {
                 this.loadTutorial(slug);
@@ -107,6 +129,119 @@ export class TutorialsComponent implements OnDestroy {
         return this.authService.isAdmin() || this.authService.account()?.id === tutorial.ownerId;
     }
 
+    canManageComment(comment: TutorialComment): boolean {
+        return this.authService.isAdmin() || this.authService.account()?.id === comment.ownerId;
+    }
+
+    isEditingCommentDeleting(): boolean {
+        const commentId = this.editingCommentId();
+        return commentId !== null && this.deletingCommentIds().has(commentId);
+    }
+
+    editComment(comment: TutorialComment): void {
+        if (this.deletingCommentIds().has(comment.id)) {
+            return;
+        }
+        this.editingCommentId.set(comment.id);
+        this.commentMarkdown = comment.markdown;
+    }
+
+    deleteComment(comment: TutorialComment): void {
+        if (!this.canManageComment(comment) || this.isSavingComment() ||
+            this.deletingCommentIds().has(comment.id)) {
+            return;
+        }
+
+        const slug = this.tutorial()?.slug;
+        if (!slug) {
+            return;
+        }
+
+        this.confirmationService.confirm({
+            key: 'tutorial-delete',
+            header: 'Excluir comentário',
+            message: `Excluir o comentário de ${comment.ownerName}? Esta ação não pode ser desfeita.`,
+            icon: 'pi pi-exclamation-triangle',
+            acceptLabel: 'Excluir',
+            rejectLabel: 'Cancelar',
+            acceptButtonProps: { severity: 'danger' },
+            rejectButtonProps: { severity: 'secondary', outlined: true },
+            accept: () => this.performCommentDeletion(slug, comment)
+        });
+    }
+
+    private performCommentDeletion(slug: string, comment: TutorialComment): void {
+        this.deletingCommentIds.update(ids => new Set(ids).add(comment.id));
+        this.tutorialService.deleteComment(slug, comment.id).pipe(
+            takeUntilDestroyed(this.destroyRef),
+            finalize(() => this.deletingCommentIds.update(ids => {
+                const next = new Set(ids);
+                next.delete(comment.id);
+                return next;
+            }))
+        ).subscribe({
+            next: () => {
+                if (this.tutorial()?.slug === slug) {
+                    this.setComments(this.comments().filter(item => item.id !== comment.id));
+                }
+                if (this.editingCommentId() === comment.id) {
+                    this.cancelCommentEdit();
+                }
+                this.toastService.success('Comentário excluído', 'O comentário foi removido.');
+            },
+            error: (error: HttpErrorResponse) =>
+                this.toastService.error('Não foi possível excluir o comentário', this.apiErrorMessage(error))
+        });
+    }
+
+    cancelCommentEdit(): void {
+        this.editingCommentId.set(null);
+        this.commentMarkdown = '';
+    }
+
+    saveComment(): void {
+        if (this.isSavingComment()) {
+            return;
+        }
+
+        const article = this.tutorial();
+        const markdown = this.commentMarkdown.trim();
+        const commentId = this.editingCommentId();
+        if (commentId !== null && this.deletingCommentIds().has(commentId)) {
+            return;
+        }
+        if (!article || !markdown) {
+            this.toastService.error('Comentário obrigatório', 'Escreva o comentário em Markdown.');
+            return;
+        }
+
+        const payload = new FormData();
+        payload.append('markdownFile', new File([markdown], 'comment.md', { type: 'text/markdown' }));
+        const request = commentId === null
+            ? this.tutorialService.createComment(article.slug, payload)
+            : this.tutorialService.updateComment(article.slug, commentId, payload);
+
+        this.isSavingComment.set(true);
+        request.pipe(
+            takeUntilDestroyed(this.destroyRef),
+            finalize(() => this.isSavingComment.set(false))
+        ).subscribe({
+            next: savedComment => {
+                const nextComments = commentId === null
+                    ? [...this.comments(), savedComment]
+                    : this.comments().map(comment => comment.id === savedComment.id ? savedComment : comment);
+                this.setComments(nextComments);
+                this.cancelCommentEdit();
+                this.toastService.success(
+                    commentId === null ? 'Comentário publicado' : 'Comentário atualizado',
+                    commentId === null ? 'Seu comentário foi publicado.' : 'Seu comentário foi atualizado.'
+                );
+            },
+            error: (error: HttpErrorResponse) =>
+                this.toastService.error('Não foi possível salvar o comentário', this.apiErrorMessage(error))
+        });
+    }
+
     openCreateDialog(): void {
         this.resetForm();
         this.showCreateDialog = true;
@@ -130,16 +265,22 @@ export class TutorialsComponent implements OnDestroy {
     }
 
     deleteTutorial(tutorial: TutorialDocument): void {
-        if (!confirm(`Excluir o post "${tutorial.title}"?`)) {
-            return;
-        }
-
-        this.tutorialService.deleteTutorial(tutorial.slug).subscribe({
-            next: () => {
-                this.toastService.success('Excluído', 'Post removido.');
-                this.selectCategory(tutorial.category);
-            },
-            error: error => this.toastService.error('Não foi possível excluir', this.apiErrorMessage(error))
+        this.confirmationService.confirm({
+            key: 'tutorial-delete',
+            header: 'Excluir post',
+            message: `Excluir o post "${tutorial.title}"? Esta ação não pode ser desfeita.`,
+            icon: 'pi pi-exclamation-triangle',
+            acceptLabel: 'Excluir',
+            rejectLabel: 'Cancelar',
+            acceptButtonProps: { severity: 'danger' },
+            rejectButtonProps: { severity: 'secondary', outlined: true },
+            accept: () => this.tutorialService.deleteTutorial(tutorial.slug).subscribe({
+                next: () => {
+                    this.toastService.success('Excluído', 'Post removido.');
+                    this.selectCategory(tutorial.category);
+                },
+                error: error => this.toastService.error('Não foi possível excluir', this.apiErrorMessage(error))
+            })
         });
     }
 
@@ -261,12 +402,55 @@ export class TutorialsComponent implements OnDestroy {
                 this.currentCategory.set(tutorial.category);
                 this.loading.set(false);
                 void this.renderMarkdown(tutorial);
+                this.loadComments(tutorial.slug);
             },
             error: error => {
                 this.loading.set(false);
                 this.errorMessage.set(this.apiErrorMessage(error));
             }
         });
+    }
+
+    private loadComments(slug: string): void {
+        const generation = ++this.commentLoadGeneration;
+        this.tutorialService.getComments(slug).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: comments => {
+                if (generation !== this.commentLoadGeneration) {
+                    return;
+                }
+                this.setComments(comments);
+            },
+            error: (error: HttpErrorResponse) => {
+                if (generation === this.commentLoadGeneration) {
+                    this.toastService.error('Não foi possível carregar os comentários', this.apiErrorMessage(error));
+                }
+            }
+        });
+    }
+
+    private setComments(comments: TutorialComment[]): void {
+        const orderedComments = [...comments].sort(
+            (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id - b.id
+        );
+        this.comments.set(orderedComments);
+        this.tutorial.update(article => article ? { ...article, comments: orderedComments.length } : article);
+        this.tutorials.update(items => items.map(item =>
+            item.slug === this.tutorial()?.slug ? { ...item, comments: orderedComments.length } : item));
+        void this.renderComments(orderedComments);
+    }
+
+    private async renderComments(comments: TutorialComment[]): Promise<void> {
+        const generation = ++this.commentRenderGeneration;
+        const parser = new Marked({ async: true, breaks: false, gfm: true, pedantic: false });
+        const rendered = await Promise.all(comments.map(async comment => ({
+            ...comment,
+            renderedMarkdown: this.sanitizer.sanitize(
+                SecurityContext.HTML, await parser.parse(comment.markdown)
+            ) ?? ''
+        })));
+        if (generation === this.commentRenderGeneration) {
+            this.renderedComments.set(rendered);
+        }
     }
 
     private async renderMarkdown(tutorial: TutorialDocument): Promise<void> {

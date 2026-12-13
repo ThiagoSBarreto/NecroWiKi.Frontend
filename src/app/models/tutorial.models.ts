@@ -13,10 +13,20 @@ export interface TutorialListItem {
     downvotes: number;
     upvoted: boolean;
     downvoted: boolean;
+    comments: number;
 }
 
 export type TutorialVoteSummary = Pick<TutorialListItem, 'upvotes' | 'downvotes' | 'upvoted' | 'downvoted'>;
 
 export interface TutorialDocument extends TutorialListItem {
+    markdown: string;
+}
+
+export interface TutorialComment {
+    id: number;
+    ownerId: number;
+    ownerName: string;
+    createdAt: string;
+    updatedAt: string;
     markdown: string;
 }

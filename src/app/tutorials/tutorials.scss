@@ -171,6 +171,17 @@
     font: inherit;
 }
 
+.comment-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--necro-border-hover);
+    border-radius: 999px;
+    background: var(--necro-surface-2);
+    color: var(--necro-text);
+}
+
 .vote-up-selected {
     color: #58d68d;
 }
@@ -580,4 +591,87 @@
     justify-content: flex-end;
     gap: 0.6rem;
     margin: -0.75rem 0 1.5rem;
+}
+
+.article-comments {
+    margin-top: 2rem;
+}
+
+.comments-divider {
+    margin: 0 0 1.5rem;
+    border: 0;
+    border-top: 1px solid var(--necro-border);
+}
+
+.article-comments h3 {
+    margin: 0 0 1.25rem;
+    color: var(--necro-text);
+    font-size: 1.35rem;
+}
+
+.article-comment {
+    padding: 0 0 1.25rem;
+    margin: 0 0 1.25rem;
+    border-bottom: 1px solid var(--necro-border);
+}
+
+.article-comment__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+    color: var(--necro-text-muted);
+    font-size: 0.8rem;
+}
+
+.article-comment__meta > span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.65rem;
+}
+
+.article-comment__meta strong {
+    color: var(--necro-text);
+}
+
+.article-comment__actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.comment-edit {
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--necro-border-hover);
+    border-radius: 0.3rem;
+    background: var(--necro-surface-2);
+    color: var(--necro-text);
+    cursor: pointer;
+    font: inherit;
+}
+
+.comment-edit:focus-visible {
+    outline: 2px solid var(--necro-primary);
+    outline-offset: 2px;
+}
+
+.comment-edit:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.comment-form {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+.comment-form__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.7rem;
 }

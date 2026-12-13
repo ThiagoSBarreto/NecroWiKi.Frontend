@@ -83,7 +83,56 @@
                 <button type="button" [attr.aria-label]="'Não curtidas: ' + article.downvotes"
                     [attr.aria-pressed]="article.downvoted" [disabled]="votingPosts().has(article.slug)"
                     (click)="downvotePost(article)"><i class="pi pi-thumbs-down" [class.vote-down-selected]="article.downvoted" aria-hidden="true"></i> {{ article.downvotes }}</button>
+                <span class="comment-count" role="img" [attr.aria-label]="'Comentários: ' + article.comments">
+                    <i class="pi pi-comments" aria-hidden="true"></i> {{ article.comments }}
+                </span>
             </div>
+
+            <section class="article-comments" aria-labelledby="comments-heading">
+                <hr class="comments-divider" />
+                <h3 id="comments-heading">Comentários ({{ article.comments }})</h3>
+                @for (comment of renderedComments(); track comment.id) {
+                    <article class="article-comment">
+                        <header class="article-comment__meta">
+                            <span><strong>{{ comment.ownerName }}</strong>
+                                <time [attr.datetime]="comment.createdAt">{{ comment.createdAt | date: 'medium' }}</time>
+                            </span>
+                            @if (canManageComment(comment)) {
+                                <div class="article-comment__actions">
+                                    <button type="button" class="comment-edit"
+                                        [disabled]="isSavingComment() || deletingCommentIds().has(comment.id)"
+                                        (click)="editComment(comment)">Editar</button>
+                                    <p-button label="Excluir" icon="pi pi-trash" severity="danger"
+                                        [outlined]="true" [text]="true" size="small"
+                                        [loading]="deletingCommentIds().has(comment.id)"
+                                        [disabled]="isSavingComment() || deletingCommentIds().has(comment.id)"
+                                        ariaLabel="Excluir comentário" (onClick)="deleteComment(comment)"></p-button>
+                                </div>
+                            }
+                        </header>
+                        <div class="article-prose" [innerHTML]="comment.renderedMarkdown"></div>
+                    </article>
+                }
+
+                <form class="comment-form" (ngSubmit)="saveComment()">
+                    <label class="form-field">
+                        <span>{{ editingCommentId() === null ? 'Escreva um comentário em Markdown' : 'Editar comentário' }}</span>
+                        <textarea name="commentMarkdown" [(ngModel)]="commentMarkdown" rows="5" required
+                            placeholder="Compartilhe sua opinião..."
+                            [disabled]="isSavingComment() || isEditingCommentDeleting()"></textarea>
+                    </label>
+                    <div class="comment-form__actions">
+                        @if (editingCommentId() !== null) {
+                            <p-button label="Cancelar edição" severity="secondary" [outlined]="true" type="button"
+                                [disabled]="isSavingComment() || isEditingCommentDeleting()"
+                                (onClick)="cancelCommentEdit()"></p-button>
+                        }
+                        <p-button [label]="isSavingComment() ? 'Salvando...' : editingCommentId() === null ? 'Comentar' : 'Salvar comentário'"
+                            icon="pi pi-send" type="submit"
+                            [disabled]="isSavingComment() || isEditingCommentDeleting()"></p-button>
+                    </div>
+                </form>
+            </section>
         </article>
     } @else if (tutorials().length > 0) {
         <div class="tutorial-list">
@@ -113,6 +162,9 @@
                         <button type="button" [attr.aria-label]="'Não curtidas: ' + item.downvotes"
                             [attr.aria-pressed]="item.downvoted" [disabled]="votingPosts().has(item.slug)"
                             (click)="downvotePost(item)"><i class="pi pi-thumbs-down" [class.vote-down-selected]="item.downvoted" aria-hidden="true"></i> {{ item.downvotes }}</button>
+                        <span class="comment-count" role="img" [attr.aria-label]="'Comentários: ' + item.comments">
+                            <i class="pi pi-comments" aria-hidden="true"></i> {{ item.comments }}
+                        </span>
                     </div>
                 </article>
             }
@@ -126,6 +178,9 @@
         </div>
     }
 </section>
+
+<p-confirmdialog key="tutorial-delete" [style]="{ width: 'min(28rem, 92vw)' }"
+    styleClass="tutorial-confirm-dialog"></p-confirmdialog>
 
 <p-dialog [header]="editingTutorial() ? 'Editar post' : 'Publicar post'" [(visible)]="showCreateDialog" [modal]="true" [draggable]="false"
     [resizable]="false" [closable]="!isPublishing()" [closeOnEscape]="!isPublishing()"
