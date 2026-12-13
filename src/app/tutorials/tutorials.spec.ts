@@ -39,13 +39,14 @@ describe('TutorialsComponent editor', () => {
         createComment: ReturnType<typeof vi.fn>;
         updateComment: ReturnType<typeof vi.fn>;
         deleteComment: ReturnType<typeof vi.fn>;
+        voteComment: ReturnType<typeof vi.fn>;
         getImage: ReturnType<typeof vi.fn>;
         publishTutorial: ReturnType<typeof vi.fn>;
         updateTutorial: ReturnType<typeof vi.fn>;
         deleteTutorial: ReturnType<typeof vi.fn>;
         vote: ReturnType<typeof vi.fn>;
     };
-    let confirmation: { confirm: ReturnType<typeof vi.fn> };
+    let confirmation: { confirm: ReturnType<typeof vi.fn>; requireConfirmation$: typeof NEVER };
     let toast: { error: ReturnType<typeof vi.fn>; success: ReturnType<typeof vi.fn> };
 
     beforeEach(async () => {
@@ -56,13 +57,14 @@ describe('TutorialsComponent editor', () => {
             createComment: vi.fn(),
             updateComment: vi.fn(),
             deleteComment: vi.fn(),
+            voteComment: vi.fn(),
             getImage: vi.fn(),
             publishTutorial: vi.fn().mockReturnValue(NEVER),
             updateTutorial: vi.fn().mockReturnValue(NEVER),
             deleteTutorial: vi.fn(),
             vote: vi.fn()
         };
-        confirmation = { confirm: vi.fn() };
+        confirmation = { confirm: vi.fn(), requireConfirmation$: NEVER };
         toast = { error: vi.fn(), success: vi.fn() };
         await TestBed.configureTestingModule({
             imports: [TutorialsComponent],
@@ -74,6 +76,8 @@ describe('TutorialsComponent editor', () => {
                 { provide: ToastService, useValue: toast },
                 { provide: AuthService, useValue: { isAdmin: () => false, account: () => null } }
             ]
+        }).overrideComponent(TutorialsComponent, {
+            set: { providers: [{ provide: ConfirmationService, useValue: confirmation }] }
         }).compileComponents();
         fixture = TestBed.createComponent(TutorialsComponent);
         component = fixture.componentInstance;
@@ -160,7 +164,8 @@ describe('TutorialsComponent editor', () => {
             ownerName: 'Autor do comentário',
             createdAt: '2026-03-01T10:00:00Z',
             updatedAt: '2026-03-01T10:00:00Z',
-            markdown: '**Comentário**'
+            markdown: '**Comentário**',
+            parentId: null, isDeleted: false, upvotes: 0, downvotes: 0, upvoted: false, downvoted: false
         };
         vi.spyOn(TestBed.inject(AuthService), 'account').mockReturnValue({
             id: 1, userName: 'Autor', role: 'User'
@@ -186,14 +191,15 @@ describe('TutorialsComponent editor', () => {
         expect(fixture.nativeElement.querySelector('.article-comment .comment-edit')).not.toBeNull();
     });
 
-    it('confirms comment deletion and removes it from the article and count', () => {
+    it('preserves a removed comment as a placeholder and excludes it from the count', () => {
         const comment: TutorialComment = {
             id: 8,
             ownerId: 1,
             ownerName: 'Autor do comentário',
             createdAt: '2026-03-01T10:00:00Z',
             updatedAt: '2026-03-01T10:00:00Z',
-            markdown: 'Comentário'
+            markdown: 'Comentário',
+            parentId: null, isDeleted: false, upvotes: 0, downvotes: 0, upvoted: false, downvoted: false
         };
         vi.spyOn(TestBed.inject(AuthService), 'account').mockReturnValue({
             id: 1, userName: 'Autor', role: 'User'
@@ -212,9 +218,93 @@ describe('TutorialsComponent editor', () => {
         }));
         confirmation.confirm.mock.calls[0][0].accept();
         expect(service.deleteComment).toHaveBeenCalledWith(tutorial.slug, comment.id);
-        expect(component.comments()).toEqual([]);
+        expect(component.comments()).toEqual([{ ...comment, markdown: '', isDeleted: true }]);
         expect(component.tutorial()?.comments).toBe(0);
         expect(toast.success).toHaveBeenCalledWith('Comentário excluído', 'O comentário foi removido.');
+    });
+
+    it('renders nested replies under their parent and sends the selected parent when replying', async () => {
+        const base: TutorialComment = {
+            id: 8, ownerId: 1, ownerName: 'Autor', createdAt: '2026-03-01T10:00:00Z',
+            updatedAt: '2026-03-01T10:00:00Z', markdown: 'Raiz',
+            parentId: null, isDeleted: false, upvotes: 0, downvotes: 0, upvoted: false, downvoted: false
+        };
+        const reply = { ...base, id: 9, parentId: 8, markdown: 'Resposta' };
+        const nested = { ...base, id: 10, parentId: 9, markdown: 'Resposta aninhada' };
+        component.isArticle.set(true);
+        component.loading.set(false);
+        component.tutorial.set({ ...tutorial });
+        service.createComment.mockReturnValueOnce(of(base)).mockReturnValueOnce(of(reply)).mockReturnValueOnce(of(nested));
+        component.commentMarkdown = base.markdown;
+        component.saveComment();
+        component.replyToComment(base);
+        component.commentMarkdown = reply.markdown;
+        component.saveComment();
+        expect((service.createComment.mock.calls[1][1] as FormData).get('parentId')).toBe('8');
+        component.replyToComment(reply);
+        component.commentMarkdown = nested.markdown;
+        component.saveComment();
+        fixture.detectChanges();
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelectorAll('.comment-replies')).toHaveLength(2);
+        });
+        expect(fixture.nativeElement.querySelector('.comment-replies .comment-replies').textContent).toContain('Resposta aninhada');
+        expect(component.tutorial()?.comments).toBe(3);
+
+        vi.spyOn(TestBed.inject(AuthService), 'account').mockReturnValue({
+            id: 1, userName: 'Autor', role: 'User'
+        });
+        service.deleteComment.mockReturnValue(of(undefined));
+        component.deleteComment(base);
+        confirmation.confirm.mock.calls[0][0].accept();
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.comment-removed')?.textContent).toContain('[comentário removido]');
+            expect(fixture.nativeElement.querySelector('.comment-replies .comment-replies')?.textContent)
+                .toContain('Resposta aninhada');
+        });
+        expect(component.tutorial()?.comments).toBe(2);
+    });
+
+    it('uses the server vote summary and preserves it when editing a reply', () => {
+        const comment: TutorialComment = {
+            id: 9, ownerId: 1, ownerName: 'Autor', createdAt: '2026-03-01T10:00:00Z',
+            updatedAt: '2026-03-01T10:00:00Z', markdown: 'Resposta', parentId: 8,
+            isDeleted: false, upvotes: 1, downvotes: 0, upvoted: true, downvoted: false
+        };
+        const vote = { upvotes: 0, downvotes: 1, upvoted: false, downvoted: true };
+        component.tutorial.set({ ...tutorial });
+        component.comments.set([comment]);
+        service.voteComment.mockReturnValue(of(vote));
+        component.voteComment(comment, -1);
+        expect(service.voteComment).toHaveBeenCalledWith(tutorial.slug, 9, -1);
+        expect(component.comments()[0]).toEqual({ ...comment, ...vote });
+        service.updateComment.mockReturnValue(of({ ...comment, ...vote, markdown: 'Editado' }));
+        component.editComment(component.comments()[0]);
+        component.commentMarkdown = 'Editado';
+        component.saveComment();
+        expect(component.comments()[0]).toEqual({ ...comment, ...vote, markdown: 'Editado' });
+    });
+
+    it('does not change comment votes when the request fails', () => {
+        const comment: TutorialComment = {
+            id: 8, ownerId: 1, ownerName: 'Autor', createdAt: '2026-03-01T10:00:00Z',
+            updatedAt: '2026-03-01T10:00:00Z', markdown: 'Comentário', parentId: null,
+            isDeleted: false, upvotes: 1, downvotes: 0, upvoted: true, downvoted: false
+        };
+        const request = new Subject<never>();
+        service.voteComment.mockReturnValue(request);
+        component.tutorial.set({ ...tutorial });
+        component.comments.set([comment]);
+        component.voteComment(comment, -1);
+        component.voteComment(comment, 1);
+        expect(service.voteComment).toHaveBeenCalledTimes(1);
+        expect(component.votingCommentIds().has(comment.id)).toBe(true);
+        request.error(new HttpErrorResponse({ status: 500 }));
+        expect(component.votingCommentIds().has(comment.id)).toBe(false);
+        expect(component.comments()).toEqual([comment]);
+        expect(toast.error).toHaveBeenCalled();
     });
 
     it('uses the Angular confirmation dialog before deleting a post', () => {

@@ -72,4 +72,13 @@ describe('TutorialService voting', () => {
         expect(request.request.method).toBe('DELETE');
         request.flush(null);
     });
+
+    it('sends a comment vote through the comment route', () => {
+        const summary = { upvotes: 0, downvotes: 1, upvoted: false, downvoted: true };
+        service.voteComment('42', 5, -1).subscribe(result => expect(result).toEqual(summary));
+        const request = http.expectOne(`${environment.backendContext}tutorials/42/comments/5/vote`);
+        expect(request.request.method).toBe('PUT');
+        expect(request.request.body).toEqual({ value: -1 });
+        request.flush(summary);
+    });
 });

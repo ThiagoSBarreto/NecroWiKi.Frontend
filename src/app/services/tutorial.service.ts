@@ -50,6 +50,12 @@ export class TutorialService {
         );
     }
 
+    voteComment(slug: string, commentId: number, value: 1 | -1): Observable<TutorialVoteSummary> {
+        return this.http.put<TutorialVoteSummary>(
+            `${this.apiUrl}tutorials/${encodeURIComponent(slug)}/comments/${commentId}/vote`, { value }
+        );
+    }
+
     vote(slug: string, value: 1 | -1): Observable<TutorialVoteSummary> {
         return this.http.put<TutorialVoteSummary>(
             `${this.apiUrl}tutorials/${encodeURIComponent(slug)}/vote`, { value }
