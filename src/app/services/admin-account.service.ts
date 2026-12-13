@@ -18,11 +18,11 @@ export class AdminAccountService {
         return this.http.post<PortalAccount>(this.endpoint, payload);
     }
 
-    updateAccount(id: string, payload: { role: string; isActive: boolean; newPassword: string }): Observable<PortalAccount> {
+    updateAccount(id: number, payload: { role: string; newPassword: string }): Observable<PortalAccount> {
         return this.http.put<PortalAccount>(`${this.endpoint}/${id}`, payload);
     }
 
-    deleteAccount(id: string): Observable<void> {
+    deleteAccount(id: number): Observable<void> {
         return this.http.delete<void>(`${this.endpoint}/${id}`);
     }
 }

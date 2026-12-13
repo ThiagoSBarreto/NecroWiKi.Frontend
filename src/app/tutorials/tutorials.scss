@@ -70,28 +70,23 @@
     color: var(--necro-text);
 }
 
-.category-nav button[data-category='gold']:hover,
-.category-nav button[data-category='gold'].active {
+.category-nav button[data-category='gold']:is(:hover, .active) {
     color: var(--necro-wow);
 }
 
-.category-nav button[data-category='cyan']:hover,
-.category-nav button[data-category='cyan'].active {
+.category-nav button[data-category='cyan']:is(:hover, .active) {
     color: var(--necro-ragnarok);
 }
 
-.category-nav button[data-category='red']:hover,
-.category-nav button[data-category='red'].active {
+.category-nav button[data-category='red']:is(:hover, .active) {
     color: #ff645c;
 }
 
-.category-nav button[data-category='crimson']:hover,
-.category-nav button[data-category='crimson'].active {
+.category-nav button[data-category='crimson']:is(:hover, .active) {
     color: var(--necro-danger);
 }
 
-.category-nav button[data-category='green']:hover,
-.category-nav button[data-category='green'].active {
+.category-nav button[data-category='green']:is(:hover, .active) {
     color: var(--necro-primary);
 }
 
@@ -109,26 +104,26 @@
     color: var(--necro-text);
 }
 
-.tutorial-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-    gap: 0.8rem;
+.tutorial-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: 52rem;
     padding: 0.5rem 0 2rem;
 }
 
 .tutorial-card {
     display: flex;
     min-width: 0;
-    min-height: 14rem;
+    min-height: 16rem;
     flex-direction: column;
     align-items: stretch;
     gap: 0.9rem;
-    padding: 1.2rem;
+    padding: clamp(1.2rem, 3vw, 1.75rem);
     border: 1px solid var(--necro-border);
     border-radius: 0.45rem;
     background: var(--necro-surface);
     color: inherit;
-    cursor: pointer;
     text-align: left;
     transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
 }
@@ -139,8 +134,24 @@
     background: var(--necro-surface-2);
 }
 
-.tutorial-card:focus-visible,
-.category-nav button:focus-visible {
+.tutorial-card__open {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.9rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}
+
+.tutorial-card__open:focus-visible,
+.category-nav button:focus-visible,
+.post-votes > button:focus-visible {
     outline: 2px solid var(--necro-primary);
     outline-offset: 2px;
 }
@@ -151,6 +162,42 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+}
+
+.post-votes {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    color: var(--necro-text-muted);
+    font-size: 0.85rem;
+}
+
+.post-votes > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--necro-border-hover);
+    border-radius: 999px;
+    background: var(--necro-surface-2);
+    color: var(--necro-text);
+    cursor: pointer;
+    font: inherit;
+}
+
+.vote-up-selected {
+    color: #58d68d;
+}
+
+.vote-down-selected {
+    color: var(--necro-danger);
+}
+
+.article-votes {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--necro-border);
 }
 
 .tutorial-card__topline > i {
@@ -307,10 +354,7 @@
 }
 
 :host ::ng-deep .article-prose :first-child { margin-top: 0; }
-:host ::ng-deep .article-prose h1,
-:host ::ng-deep .article-prose h2,
-:host ::ng-deep .article-prose h3,
-:host ::ng-deep .article-prose h4 {
+:host ::ng-deep .article-prose :is(h1, h2, h3, h4) {
     margin: 2.2em 0 0.7em;
     color: var(--necro-text);
     line-height: 1.25;
@@ -395,9 +439,7 @@
     font-weight: 700;
 }
 
-.form-field input,
-.form-field select,
-.form-field textarea {
+.form-field :is(input, select, textarea) {
     width: 100%;
     min-height: 2.7rem;
     padding: 0.65rem 0.75rem;
@@ -478,9 +520,7 @@
     font-size: 0.75rem;
 }
 
-.form-field input:focus-visible,
-.form-field select:focus-visible,
-.form-field textarea:focus-visible {
+.form-field :is(input, select, textarea):focus-visible {
     border-color: var(--necro-primary);
     outline: 2px solid color-mix(in srgb, var(--necro-primary), transparent 70%);
 }

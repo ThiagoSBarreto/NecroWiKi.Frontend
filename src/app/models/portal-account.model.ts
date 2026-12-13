@@ -1,9 +1,7 @@
 export interface PortalAccount {
-    id: string;
+    id: number;
     userName: string;
     role: 'Admin' | 'User';
-    isActive: boolean;
-    createdAtUtc: string;
 }
 
 export interface PortalSession {

@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Marked } from 'marked';
-import { firstValueFrom } from 'rxjs';
+import { finalize, firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { TutorialDocument, TutorialListItem } from '../models/tutorial.models';
@@ -47,6 +47,7 @@ export class TutorialsComponent implements OnDestroy {
     readonly editingTutorial = signal<TutorialDocument | null>(null);
     readonly showingPreview = signal(false);
     readonly previewMarkdown = signal('');
+    readonly votingPosts = signal<ReadonlySet<string>>(new Set());
 
     readonly categories: TutorialCategory[] = [
         { value: 'wow', label: 'World of Warcraft', color: 'gold' },
@@ -241,7 +242,9 @@ export class TutorialsComponent implements OnDestroy {
     private loadTutorials(category: string | null): void {
         this.tutorialService.getTutorials(category, this.searchTerm).subscribe({
             next: tutorials => {
-                this.tutorials.set(tutorials);
+                this.tutorials.set([...tutorials].sort(
+                    (a, b) => Date.parse(b.createdAt ?? b.updatedAt) - Date.parse(a.createdAt ?? a.updatedAt)
+                ));
                 this.loading.set(false);
             },
             error: error => {
@@ -402,5 +405,37 @@ export class TutorialsComponent implements OnDestroy {
 
     private apiErrorMessage(error: HttpErrorResponse): string {
         return error.error?.message ?? 'Verifique a conexão e tente novamente.';
+    }
+
+    upvotePost(article: TutorialListItem): void {
+        this.votePost(article, 'up');
+    }
+
+    downvotePost(article: TutorialListItem): void {
+        this.votePost(article, 'down');
+    }
+
+    private votePost(article: TutorialListItem, direction: 'up' | 'down'): void {
+        if (this.votingPosts().has(article.slug)) {
+            return;
+        }
+        this.votingPosts.update(posts => new Set(posts).add(article.slug));
+        this.tutorialService.vote(article.slug, direction === 'up' ? 1 : -1).pipe(
+            takeUntilDestroyed(this.destroyRef),
+            finalize(() => this.votingPosts.update(posts => {
+                const next = new Set(posts);
+                next.delete(article.slug);
+                return next;
+            }))
+        ).subscribe({
+            next: vote => {
+                this.tutorials.update(items => items.map(item =>
+                    item.slug === article.slug ? { ...item, ...vote } : item));
+                this.tutorial.update(current =>
+                    current?.slug === article.slug ? { ...current, ...vote } : current);
+            },
+            error: (error: HttpErrorResponse) =>
+                this.toastService.error('Não foi possível registrar o voto', this.apiErrorMessage(error))
+        });
     }
 }
