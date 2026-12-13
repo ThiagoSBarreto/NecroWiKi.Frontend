@@ -57,6 +57,8 @@ The gamesystem page includes:
 The tutorial area lists articles by game category, renders uploaded Markdown with relative image links, and includes an optional native video player for direct MP4, WebM, or OGG URLs. Publishing stores the Markdown and images in the backend's persistent tutorial directory.
 
 Signed-in users can search tutorials and manage their own articles; Admins can manage all tutorials. Guest sessions can access the arcade only and do not synchronize save states.
+Tutorial URLs use the numeric post ID. Save states are associated with the numeric account ID; previous UUID-based saves and tutorial folders are not migrated.
+Posts use the creation date when available, otherwise the update date. Vote counts and choices are local to the current view and are not saved.
 
 ### EmulatorJS
 

@@ -72,7 +72,8 @@ export class AuthService {
             return;
         }
 
-        if (Date.parse(session.expiresAtUtc) <= Date.now()) {
+        if (!session.account || !Number.isSafeInteger(session.account.id) || session.account.id <= 0 ||
+            !Number.isFinite(Date.parse(session.expiresAtUtc)) || Date.parse(session.expiresAtUtc) <= Date.now()) {
             this.clearSession();
             this.isGuest.set(this.hasGuestSession());
             return;

@@ -17,32 +17,24 @@
     } @else {
         <div class="accounts-summary">
             <span>{{ accounts().length }} contas</span>
-            <span>{{ accounts().filter(account => account.isActive).length }} ativas</span>
         </div>
 
         <div class="accounts-table-wrap">
             <table class="accounts-table">
                 <thead>
-                    <tr><th>Usuário</th><th>Nível</th><th>Estado</th><th>Nova senha</th><th>Ações</th></tr>
+                    <tr><th>Usuário</th><th>Nível</th><th>Nova senha</th><th>Ações</th></tr>
                 </thead>
                 <tbody>
                     @for (account of accounts(); track account.id) {
                         <tr>
                             <td>
                                 <strong>{{ account.userName }}</strong>
-                                <small>Criada em {{ account.createdAtUtc | date: 'mediumDate' }}</small>
                             </td>
                             <td>
                                 <select [(ngModel)]="account.role" [name]="'role-' + account.id">
                                     <option value="User">User</option>
                                     <option value="Admin">Admin</option>
                                 </select>
-                            </td>
-                            <td>
-                                <label class="status-toggle">
-                                    <input type="checkbox" [(ngModel)]="account.isActive" [name]="'active-' + account.id" />
-                                    <span>{{ account.isActive ? 'Ativa' : 'Suspensa' }}</span>
-                                </label>
                             </td>
                             <td>
                                 <input class="password-reset" type="password" [(ngModel)]="account.newPassword"

@@ -24,7 +24,7 @@ export class AdminComponent {
 
     readonly accounts = signal<AccountRow[]>([]);
     readonly loading = signal(true);
-    readonly busyId = signal<string | null>(null);
+    readonly busyId = signal<number | null>(null);
     readonly errorMessage = signal('');
     readonly createError = signal('');
 
@@ -56,7 +56,6 @@ export class AdminComponent {
         this.errorMessage.set('');
         this.accountService.updateAccount(account.id, {
             role: account.role,
-            isActive: account.isActive,
             newPassword: account.newPassword
         }).subscribe({
             next: updated => {

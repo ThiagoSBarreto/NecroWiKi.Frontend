@@ -51,7 +51,7 @@
                 <span class="category-label" [attr.data-category]="categoryColor(article.category)">
                     {{ categoryLabel(article.category) }}
                 </span>
-                <time [attr.datetime]="article.updatedAt">{{ article.updatedAt | date: 'longDate' }}</time>
+                <time [attr.datetime]="article.createdAt ?? article.updatedAt">{{ article.createdAt ? 'Publicado em' : 'Atualizado em' }} {{ (article.createdAt ?? article.updatedAt) | date: 'longDate' }}</time>
                 <span>por {{ article.ownerName }}</span>
             </div>
 
@@ -76,34 +76,47 @@
             }
 
             <div class="article-prose" [innerHTML]="renderedMarkdown()"></div>
+            <small>Votos apenas nesta visualização; não são salvos.</small>
+            <div class="post-votes article-votes" aria-label="Contagens de votos">
+                <button type="button" [attr.aria-label]="'Curtidas: ' + (article.upvotes || 0)" (click)="upvotePost(article)"><i class="pi pi-thumbs-up" aria-hidden="true"></i> {{ article.upvotes || 0 }}</button>
+                <button type="button" [attr.aria-label]="'Não curtidas: ' + (article.downvotes || 0)" (click)="downvotePost(article)"><i class="pi pi-thumbs-down" aria-hidden="true"></i> {{ article.downvotes || 0 }}</button>
+            </div>
         </article>
     } @else if (tutorials().length > 0) {
         <div class="tutorial-list-heading">
             <span>{{ tutorials().length }} {{ tutorials().length === 1 ? 'post' : 'posts' }}</span>
+            <span>Mais recentes primeiro (criação ou atualização)</span>
             @if (currentCategory()) {
                 <span class="tutorial-list-heading__category">{{ categoryLabel(currentCategory()!) }}</span>
             }
         </div>
 
-        <div class="tutorial-grid">
+        <div class="tutorial-list">
             @for (item of tutorials(); track item.slug) {
-                <button type="button" class="tutorial-card" (click)="openTutorial(item)">
-                    <span class="tutorial-card__topline">
-                        <span class="category-label" [attr.data-category]="categoryColor(item.category)">
-                            {{ categoryLabel(item.category) }}
+                <article class="tutorial-card">
+                    <button type="button" class="tutorial-card__open" (click)="openTutorial(item)">
+                        <span class="tutorial-card__topline">
+                            <span class="category-label" [attr.data-category]="categoryColor(item.category)">
+                                {{ categoryLabel(item.category) }}
+                            </span>
+                            @if (item.videoUrl) {
+                                <i class="pi pi-video" aria-label="Inclui vídeo"></i>
+                            }
                         </span>
-                        @if (item.videoUrl) {
-                            <i class="pi pi-video" aria-label="Inclui vídeo"></i>
-                        }
-                    </span>
-                    <span class="tutorial-card__title">{{ item.title }}</span>
-                    <span class="tutorial-card__summary">{{ item.summary }}</span>
-                    <span class="tutorial-card__author">por {{ item.ownerName }}</span>
-                    <span class="tutorial-card__footer">
-                        <time [attr.datetime]="item.updatedAt">{{ item.updatedAt | date: 'mediumDate' }}</time>
-                        <span class="tutorial-card__read">Ler post <i class="pi pi-arrow-up-right" aria-hidden="true"></i></span>
-                    </span>
-                </button>
+                        <span class="tutorial-card__title">{{ item.title }}</span>
+                        <span class="tutorial-card__summary">{{ item.summary }}</span>
+                        <span class="tutorial-card__author">por {{ item.ownerName }}</span>
+                        <span class="tutorial-card__footer">
+                            <time [attr.datetime]="item.createdAt ?? item.updatedAt">{{ item.createdAt ? 'Publicado em' : 'Atualizado em' }} {{ (item.createdAt ?? item.updatedAt) | date: 'mediumDate' }}</time>
+                            <span class="tutorial-card__read">Ler post <i class="pi pi-arrow-up-right" aria-hidden="true"></i></span>
+                        </span>
+                    </button>
+                    <small>Votos apenas nesta visualização; não são salvos.</small>
+                    <div class="post-votes" aria-label="Contagens de votos">
+                        <button type="button" [attr.aria-label]="'Curtidas: ' + (item.upvotes || 0)" (click)="upvotePost(item)"><i class="pi pi-thumbs-up" aria-hidden="true"></i> {{ item.upvotes || 0 }}</button>
+                        <button type="button" [attr.aria-label]="'Não curtidas: ' + (item.downvotes || 0)" (click)="downvotePost(item)"><i class="pi pi-thumbs-down" aria-hidden="true"></i> {{ item.downvotes || 0 }}</button>
+                    </div>
+                </article>
             }
         </div>
     } @else {

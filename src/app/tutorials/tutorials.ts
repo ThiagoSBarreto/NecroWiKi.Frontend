@@ -241,7 +241,9 @@ export class TutorialsComponent implements OnDestroy {
     private loadTutorials(category: string | null): void {
         this.tutorialService.getTutorials(category, this.searchTerm).subscribe({
             next: tutorials => {
-                this.tutorials.set(tutorials);
+                this.tutorials.set([...tutorials].sort(
+                    (a, b) => Date.parse(b.createdAt ?? b.updatedAt) - Date.parse(a.createdAt ?? a.updatedAt)
+                ));
                 this.loading.set(false);
             },
             error: error => {
@@ -402,5 +404,29 @@ export class TutorialsComponent implements OnDestroy {
 
     private apiErrorMessage(error: HttpErrorResponse): string {
         return error.error?.message ?? 'Verifique a conexão e tente novamente.';
+    }
+
+    upvotePost(article: TutorialListItem): void {
+        this.votePost(article, 'up');
+    }
+
+    downvotePost(article: TutorialListItem): void {
+        this.votePost(article, 'down');
+    }
+
+    private votePost(article: TutorialListItem, direction: 'up' | 'down'): void {
+        if (article.upvoted || article.downvoted) {
+            return;
+        }
+        const vote = {
+            upvoted: direction === 'up',
+            downvoted: direction === 'down',
+            upvotes: (article.upvotes ?? 0) + (direction === 'up' ? 1 : 0),
+            downvotes: (article.downvotes ?? 0) + (direction === 'down' ? 1 : 0)
+        };
+        this.tutorials.update(items => items.map(item =>
+            item.slug === article.slug ? { ...item, ...vote } : item));
+        this.tutorial.update(current =>
+            current?.slug === article.slug ? { ...current, ...vote } : current);
     }
 }

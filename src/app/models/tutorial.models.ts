@@ -1,12 +1,18 @@
 export interface TutorialListItem {
+    id?: number;
     slug: string;
     title: string;
     category: string;
     summary: string;
     videoUrl: string | null;
-    ownerId: string;
+    ownerId: number;
     ownerName: string;
+    createdAt?: string;
     updatedAt: string;
+    upvotes?: number;
+    downvotes?: number;
+    upvoted?: boolean;
+    downvoted?: boolean;
 }
 
 export interface TutorialDocument extends TutorialListItem {

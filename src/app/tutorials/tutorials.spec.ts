@@ -13,14 +13,20 @@ describe('TutorialsComponent editor', () => {
     let fixture: ComponentFixture<TutorialsComponent>;
     let component: TutorialsComponent;
     const tutorial: TutorialDocument = {
+        id: 1,
         slug: 'guia',
         title: 'Guia',
         category: 'wow',
         summary: 'Resumo',
         videoUrl: null,
-        ownerId: 'owner',
+        ownerId: 1,
         ownerName: 'Autor',
+        createdAt: '2025-12-01',
         updatedAt: '2026-01-01',
+        upvotes: 12,
+        downvotes: 3,
+        upvoted: false,
+        downvoted: false,
         markdown: '# Conteúdo original'
     };
     let service: {
@@ -63,6 +69,92 @@ describe('TutorialsComponent editor', () => {
             reader.readAsText(file);
         });
     }
+
+    it('allows the numeric owner ID to manage their own post', () => {
+        vi.spyOn(TestBed.inject(AuthService), 'account').mockReturnValue({
+            id: 1, userName: 'Autor', role: 'User'
+        });
+        expect(component.canManage(tutorial)).toBe(true);
+        expect(component.canManage({ ...tutorial, ownerId: 2 })).toBe(false);
+    });
+
+    it('orders posts by creation date and shows their vote counts', () => {
+        service.getTutorials.mockReturnValue(of([
+            { ...tutorial, slug: 'antigo', title: 'Antigo', createdAt: '2025-01-01', updatedAt: '2026-07-01' },
+            { ...tutorial, slug: 'recente', title: 'Recente', createdAt: '2026-06-01', upvotes: 0, downvotes: 2 }
+        ]));
+        component.onSearchChange('');
+        fixture.detectChanges();
+
+        const cards = fixture.nativeElement.querySelectorAll('.tutorial-card');
+        expect(cards[0].textContent).toContain('Recente');
+        expect(cards[1].textContent).toContain('Antigo');
+        expect(cards[0].querySelector('time').getAttribute('datetime')).toBe('2026-06-01');
+        expect(cards[0].querySelector('.post-votes button:first-child').textContent.trim()).toBe('0');
+        expect(cards[0].querySelector('.post-votes button:last-child').textContent.trim()).toBe('2');
+        expect(cards[0].querySelector('.post-votes button').disabled).toBe(false);
+        expect(cards[0].querySelector('.post-votes button:last-child').disabled).toBe(false);
+        cards[0].querySelector('.tutorial-card__open').click();
+        expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/tutorials', 'wow', 'recente']);
+    });
+
+    it('shows creation date and vote counts below the article', () => {
+        component.isArticle.set(true);
+        component.tutorial.set({ ...tutorial });
+        component.loading.set(false);
+        fixture.detectChanges();
+
+        const article = fixture.nativeElement.querySelector('.tutorial-article');
+        expect(article.lastElementChild.classList.contains('article-votes')).toBe(true);
+        expect(article.querySelector('time').getAttribute('datetime')).toBe(tutorial.createdAt);
+        expect(article.querySelector('.article-votes button:first-child').textContent.trim()).toBe('12');
+        expect(article.querySelector('.article-votes button:last-child').textContent.trim()).toBe('3');
+        const upvoteButton = article.querySelector('.article-votes button:first-child');
+        expect(upvoteButton.disabled).toBe(false);
+        upvoteButton.click();
+        fixture.detectChanges();
+        expect(upvoteButton.textContent.trim()).toBe('13');
+    });
+
+    it('handles a downvote when clicking the article button', () => {
+        component.isArticle.set(true);
+        component.tutorial.set({ ...tutorial });
+        component.loading.set(false);
+        fixture.detectChanges();
+
+        const button = fixture.nativeElement.querySelector('.article-votes button:last-child');
+        expect(button.disabled).toBe(false);
+        button.click();
+        fixture.detectChanges();
+        expect(button.textContent.trim()).toBe('4');
+    });
+
+    it('shows zero on the card when vote counts are absent', () => {
+        service.getTutorials.mockReturnValue(of([{ ...tutorial, upvotes: undefined, downvotes: undefined }]));
+        component.onSearchChange('');
+        fixture.detectChanges();
+
+        const buttons = fixture.nativeElement.querySelectorAll('.tutorial-card .post-votes button');
+        expect(buttons[0].textContent.trim()).toBe('0');
+        expect(buttons[0].getAttribute('aria-label')).toBe('Curtidas: 0');
+        expect(buttons[1].textContent.trim()).toBe('0');
+        expect(buttons[1].getAttribute('aria-label')).toBe('Não curtidas: 0');
+        buttons[0].click();
+        fixture.detectChanges();
+        expect(buttons[0].textContent.trim()).toBe('1');
+        buttons[1].click();
+        fixture.detectChanges();
+        expect(buttons[1].textContent.trim()).toBe('0');
+    });
+
+    it('uses the update date when the API does not provide a creation date', () => {
+        service.getTutorials.mockReturnValue(of([{ ...tutorial, createdAt: undefined }]));
+        component.onSearchChange('');
+        fixture.detectChanges();
+        const date = fixture.nativeElement.querySelector('.tutorial-card time');
+        expect(date.getAttribute('datetime')).toBe(tutorial.updatedAt);
+        expect(date.textContent).toContain('Atualizado em');
+    });
 
     it('sends the entered Markdown as a file when creating and rejects empty content', async () => {
         component.openCreateDialog();
