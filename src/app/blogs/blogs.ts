@@ -66,6 +66,8 @@ export class BlogsComponent implements OnDestroy {
     readonly coverUrls = signal<ReadonlyMap<string, string>>(new Map());
     readonly selectedCoverUrl = signal<string | null>(null);
     readonly selectedImageUrls = signal<ReadonlyMap<string, string>>(new Map());
+    readonly existingImageNames = signal<string[]>([]);
+    readonly removedImageNames = signal<ReadonlySet<string>>(new Set());
     readonly removeExistingCover = signal(false);
     readonly votingPosts = signal<ReadonlySet<string>>(new Set());
     readonly comments = signal<BlogComment[]>([]);
@@ -100,6 +102,7 @@ export class BlogsComponent implements OnDestroy {
     private markdownImageUrls: string[] = [];
     private previewImageUrls: string[] = [];
     private previewGeneration = 0;
+    private contentImagesGeneration = 0;
     private coverGeneration = 0;
     private commentLoadGeneration = 0;
     private commentRenderGeneration = 0;
@@ -327,6 +330,7 @@ export class BlogsComponent implements OnDestroy {
         this.markdown = blog.markdown;
         this.captureInitialForm();
         this.showCreateDialog = true;
+        void this.loadExistingImages(blog.slug);
     }
 
     onSearchChange(search: string): void {
@@ -418,11 +422,9 @@ export class BlogsComponent implements OnDestroy {
         }
         const images = new Map(this.imageFiles.map(image => [image.name, image]));
         selectedImages.forEach(image => images.set(image.name, image));
-        if (images.size > 12) {
-            this.toastService.error('Limite de imagens', 'Envie no máximo 12 imagens para o conteúdo.');
-            input.value = '';
-            return;
-        }
+        const removedNames = new Set(this.removedImageNames());
+        selectedImages.forEach(image => removedNames.delete(image.name));
+        this.removedImageNames.set(removedNames);
         this.selectedImageUrls.update(urls => {
             const next = new Map(urls);
             selectedImages.forEach(image => {
@@ -447,18 +449,31 @@ export class BlogsComponent implements OnDestroy {
         }
     }
 
-    removeImage(image: File): void {
-        this.imageFiles = this.imageFiles.filter(selected => selected !== image);
+    removeImage(image: File | string): void {
+        const fileName = typeof image === 'string' ? image : image.name;
+        this.imageFiles = this.imageFiles.filter(selected => selected.name !== fileName);
+        if (this.existingImageNames().includes(fileName)) {
+            this.removedImageNames.update(names => new Set(names).add(fileName));
+        }
+        this.markdown = this.removeImageReference(this.markdown, fileName);
         this.selectedImageUrls.update(urls => {
             const next = new Map(urls);
-            const url = next.get(image.name);
+            const url = next.get(fileName);
             if (url) URL.revokeObjectURL(url);
-            next.delete(image.name);
+            next.delete(fileName);
             return next;
         });
         if (this.showingPreview()) {
             void this.renderPreview();
         }
+    }
+
+    contentImageNames(): string[] {
+        const removedNames = this.removedImageNames();
+        return [...new Set([
+            ...this.existingImageNames().filter(name => !removedNames.has(name)),
+            ...this.imageFiles.map(image => image.name)
+        ])];
     }
 
     togglePreview(): void {
@@ -496,6 +511,7 @@ export class BlogsComponent implements OnDestroy {
         payload.append('videoUrl', this.videoUrl.trim());
         payload.append('markdownFile', new File([this.markdown], 'blog.md', { type: 'text/markdown' }));
         this.imageFiles.forEach(image => payload.append('images', image, image.name));
+        this.removedImageNames().forEach(fileName => payload.append('removeImages', fileName));
         if (this.coverFile) payload.append('coverImage', this.coverFile, this.coverFile.name);
         if (editingBlog && this.removeExistingCover()) payload.append('removeCoverImage', 'true');
 
@@ -579,6 +595,7 @@ export class BlogsComponent implements OnDestroy {
             this.markdown !== this.initialForm.markdown ||
             this.coverFile !== null ||
             (this.removeExistingCover() && !!this.editingBlog()?.hasCoverImage) ||
+            this.removedImageNames().size > 0 ||
             this.imageFiles.length > 0;
     }
 
@@ -657,9 +674,65 @@ export class BlogsComponent implements OnDestroy {
     }
 
     private clearSelectedImages(): void {
+        this.contentImagesGeneration++;
         this.selectedImageUrls().forEach(url => URL.revokeObjectURL(url));
         this.selectedImageUrls.set(new Map());
         this.imageFiles = [];
+        this.existingImageNames.set([]);
+        this.removedImageNames.set(new Set());
+    }
+
+    private async loadExistingImages(slug: string): Promise<void> {
+        const generation = ++this.contentImagesGeneration;
+        try {
+            const names = await firstValueFrom(this.blogService.getImages(slug));
+            if (generation !== this.contentImagesGeneration) return;
+            this.existingImageNames.set(names);
+            const loadedImages = await Promise.all(names.map(async fileName => {
+                try {
+                    return { fileName, image: await firstValueFrom(this.blogService.getImage(slug, fileName)) };
+                } catch {
+                    return { fileName, image: null };
+                }
+            }));
+            if (generation !== this.contentImagesGeneration) return;
+
+            const urls = new Map(this.selectedImageUrls());
+            const removedNames = this.removedImageNames();
+            loadedImages.forEach(({ fileName, image }) => {
+                const hasReplacement = this.imageFiles.some(selected => selected.name === fileName);
+                if (image && !hasReplacement && !removedNames.has(fileName)) {
+                    urls.set(fileName, URL.createObjectURL(image));
+                }
+            });
+            this.selectedImageUrls.set(urls);
+            if (loadedImages.some(({ image }) => image === null)) {
+                this.toastService.error(
+                    'Lista de imagens incompleta',
+                    'Uma ou mais imagens do post não puderam ser carregadas.'
+                );
+            }
+        } catch (error) {
+            if (generation === this.contentImagesGeneration) {
+                const message = error instanceof HttpErrorResponse
+                    ? this.apiErrorMessage(error)
+                    : 'Verifique a conexão e tente novamente.';
+                this.toastService.error('Não foi possível carregar as imagens', message);
+            }
+        }
+    }
+
+    private removeImageReference(markdown: string, fileName: string): string {
+        const encodedName = encodeURIComponent(fileName).replace(/[!'()*]/g, char =>
+            `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+        const names = [...new Set([fileName, encodedName])]
+            .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .join('|');
+        const reference = new RegExp(
+            `!\\[[^\\]]*\\]\\(\\s*(?:\\.\\/)?images\\/(?:${names})(?:\\s+(?:"[^"]*"|'[^']*'))?\\s*\\)`,
+            'g'
+        );
+        return markdown.replace(reference, '');
     }
 
     private loadComments(slug: string): void {

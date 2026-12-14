@@ -56,6 +56,7 @@ The gamesystem page includes:
 
 The blog lists articles by game category, renders uploaded Markdown with relative image links, and includes an optional native video player for direct MP4, WebM, or OGG URLs. Publishing stores the Markdown and images in the backend's persistent blog directory, grouped by creation year and month (`/Blog/YYYY/MM/post-id`).
 Posts may include a cover image (PNG, JPG, GIF or WebP, up to 10 MB). The feed displays an excerpt from the Markdown content and, when available, a square cover. Cover images can be replaced or removed when editing.
+When editing a post, the Markdown editor lists its uploaded content images and allows removing them. Removing an image also removes its Markdown reference when present.
 The Markdown editor's image tool adds selected images to the post and inserts their references at the cursor.
 
 Signed-in users can search posts and manage their own articles; Admins can manage all posts. Guest sessions can access the arcade only and do not synchronize save states.
