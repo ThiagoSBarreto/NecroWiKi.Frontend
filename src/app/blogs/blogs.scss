@@ -406,6 +406,15 @@
     border-radius: 0.35rem;
 }
 
+:host ::ng-deep .article-prose li img {
+    display: inline-block;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0 0.4rem 0 0;
+    object-fit: contain;
+    vertical-align: middle;
+}
+
 :host ::ng-deep .article-prose blockquote {
     margin: 1.5rem 0;
     padding: 0.2rem 1rem;
