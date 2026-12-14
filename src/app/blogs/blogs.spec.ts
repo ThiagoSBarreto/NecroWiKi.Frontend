@@ -463,6 +463,107 @@ describe('BlogsComponent editor', () => {
         expect(component.markdown).toBe('');
     });
 
+    it('closes unchanged create and edit forms without confirmation', () => {
+        component.openCreateDialog();
+        component.closeCreateDialog();
+        expect(component.showCreateDialog).toBe(false);
+        component.openEditDialog(blog);
+        component.title = 'Alterado';
+        component.title = blog.title;
+        component.closeCreateDialog();
+        expect(component.showCreateDialog).toBe(false);
+        expect(confirmation.confirm).not.toHaveBeenCalled();
+    });
+
+    it('confirms closing a changed editor and keeps it open when rejected', async () => {
+        component.openCreateDialog();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const title: HTMLInputElement = fixture.nativeElement.querySelector('.blog-dialog input[name="title"]');
+        title.value = 'Rascunho';
+        title.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+
+        fixture.nativeElement.querySelector('.blog-dialog .p-dialog-close-button').click();
+        fixture.detectChanges();
+        expect(component.showCreateDialog).toBe(true);
+        expect(fixture.nativeElement.querySelector('.blog-dialog input[name="title"]').value).toBe('Rascunho');
+        expect(confirmation.confirm).toHaveBeenCalledTimes(1);
+        component.closeCreateDialog();
+        expect(confirmation.confirm).toHaveBeenCalledTimes(1);
+        const request = confirmation.confirm.mock.calls[0][0];
+        expect(request.key).toBe('blog-discard');
+        request.reject();
+        expect(component.title).toBe('Rascunho');
+        expect(component.showCreateDialog).toBe(true);
+
+        component.closeCreateDialog();
+        confirmation.confirm.mock.calls[1][0].accept();
+        expect(component.showCreateDialog).toBe(false);
+        expect(component.title).toBe('');
+    });
+
+    it('requests confirmation when the editor mask or Escape closes a changed form', async () => {
+        component.openCreateDialog();
+        component.markdown = 'Rascunho';
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        const mask: HTMLElement = fixture.nativeElement.querySelector('.blog-dialog').closest('.p-dialog-mask');
+        mask.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        expect(confirmation.confirm).toHaveBeenCalledTimes(1);
+        confirmation.confirm.mock.calls[0][0].reject();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(confirmation.confirm).toHaveBeenCalledTimes(2);
+        expect(component.showCreateDialog).toBe(true);
+        expect(component.markdown).toBe('Rascunho');
+        confirmation.confirm.mock.calls[1][0].reject();
+    });
+
+    it('detects changed edit fields and pending image changes', () => {
+        component.openEditDialog({ ...blog, hasCoverImage: true });
+        component.summary = 'Resumo alterado';
+        component.closeCreateDialog();
+        expect(confirmation.confirm).toHaveBeenCalledTimes(1);
+        confirmation.confirm.mock.calls[0][0].reject();
+        component.summary = blog.summary;
+
+        component.removeCover();
+        component.closeCreateDialog();
+        expect(confirmation.confirm).toHaveBeenCalledTimes(2);
+        confirmation.confirm.mock.calls[1][0].reject();
+        component.removeExistingCover.set(false);
+
+        component.imageFiles = [new File(['image'], 'imagem.png', { type: 'image/png' })];
+        component.closeCreateDialog();
+        expect(confirmation.confirm).toHaveBeenCalledTimes(3);
+        confirmation.confirm.mock.calls[2][0].accept();
+        expect(component.imageFiles).toEqual([]);
+        expect(component.showCreateDialog).toBe(false);
+    });
+
+    it('detects a selected cover and closes without confirmation if it is removed again', () => {
+        component.openCreateDialog();
+        component.coverFile = new File(['cover'], 'capa.png', { type: 'image/png' });
+        component.closeCreateDialog();
+        expect(confirmation.confirm).toHaveBeenCalledTimes(1);
+        confirmation.confirm.mock.calls[0][0].reject();
+        component.removeCover();
+        component.closeCreateDialog();
+        expect(component.showCreateDialog).toBe(false);
+        expect(confirmation.confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not confirm or discard while publishing', () => {
+        component.openCreateDialog();
+        component.title = 'Rascunho';
+        component.isPublishing.set(true);
+        component.closeCreateDialog();
+        expect(component.showCreateDialog).toBe(true);
+        expect(component.title).toBe('Rascunho');
+        expect(confirmation.confirm).not.toHaveBeenCalled();
+    });
+
     it('shows category icons in navigation, selected value and selector options', async () => {
         const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
         Object.defineProperty(window, 'matchMedia', {
@@ -669,6 +770,7 @@ describe('BlogsComponent editor', () => {
         component.publish();
         expect(service.getBlog).toHaveBeenCalledWith(blog.slug);
         expect(component.blog()?.markdown).toBe(updated.markdown);
+        expect(confirmation.confirm).not.toHaveBeenCalled();
     });
 
     it('renders sanitized Markdown in preview and returns to editing', async () => {
@@ -682,6 +784,54 @@ describe('BlogsComponent editor', () => {
         component.togglePreview();
         expect(component.showingPreview()).toBe(false);
         expect(component.markdown).toContain('**Texto**');
+    });
+
+    it('opens a separate article preview and returns to the intact editor without publishing', async () => {
+        vi.spyOn(TestBed.inject(AuthService), 'account').mockReturnValue({
+            id: 1, userName: 'Autor', role: 'User'
+        });
+        component.openCreateDialog();
+        component.title = 'Título do rascunho';
+        component.summary = 'Resumo do rascunho';
+        component.category = 'wow';
+        component.markdown = '**Conteúdo**';
+        fixture.detectChanges();
+
+        component.togglePreview();
+        await vi.waitFor(() => expect(component.previewMarkdown()).toContain('<strong>'));
+        fixture.detectChanges();
+
+        const preview = fixture.nativeElement.querySelector('.blog-preview-dialog .blog-article');
+        expect(preview.querySelector('.category-label').textContent).toContain('World of Warcraft');
+        expect(preview.querySelector('.article-meta').textContent).toContain('Autor');
+        expect(preview.querySelector('time')).toBeNull();
+        expect(preview.querySelector('.article-title').textContent).toBe('Título do rascunho');
+        expect(preview.querySelector('.article-summary').textContent).toBe('Resumo do rascunho');
+        expect(preview.querySelector('.article-prose strong').textContent).toBe('Conteúdo');
+        expect(fixture.nativeElement.querySelector('.blog-dialog textarea[name="markdown"]').hidden).toBe(false);
+        expect(service.publishBlog).not.toHaveBeenCalled();
+
+        fixture.nativeElement.querySelector('.blog-preview-dialog .p-dialog-close-button').click();
+        fixture.detectChanges();
+        expect(component.showCreateDialog).toBe(true);
+        expect(component.showingPreview()).toBe(false);
+        expect(component.title).toBe('Título do rascunho');
+        expect(component.markdown).toBe('**Conteúdo**');
+    });
+
+    it('previews an edited post with its original author, date and video', async () => {
+        component.openEditDialog({ ...blog, videoUrl: 'https://example.com/video.mp4' });
+        component.title = 'Título atualizado';
+        component.togglePreview();
+        await vi.waitFor(() => expect(component.previewMarkdown()).toContain('<h1>'));
+        fixture.detectChanges();
+
+        const preview = fixture.nativeElement.querySelector('.blog-preview-dialog .blog-article');
+        expect(preview.querySelector('.article-title').textContent).toBe('Título atualizado');
+        expect(preview.querySelector('.article-meta').textContent).toContain('Autor');
+        expect(preview.querySelector('time').getAttribute('datetime')).toBe(blog.createdAt);
+        expect(preview.querySelector('video').getAttribute('src')).toBe('https://example.com/video.mp4');
+        expect(service.updateBlog).not.toHaveBeenCalled();
     });
 
     it('uses selected images before saved images and discards a late preview after closing', async () => {
@@ -713,6 +863,7 @@ describe('BlogsComponent editor', () => {
             component.togglePreview();
             await vi.waitFor(() => expect(service.getImage).toHaveBeenCalledWith('guia', 'salva.png'));
             component.closeCreateDialog();
+            confirmation.confirm.mock.calls[0][0].accept();
             image.next(new Blob(['saved']));
             image.complete();
             await vi.waitFor(() => expect(revoke).toHaveBeenCalledTimes(3));

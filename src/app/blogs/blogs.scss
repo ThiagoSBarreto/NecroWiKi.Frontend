@@ -584,16 +584,6 @@
     font-family: Consolas, 'Courier New', monospace;
 }
 
-.markdown-preview {
-    height: clamp(6rem, 14vh, 11rem);
-    overflow-y: auto;
-    padding: 1rem;
-    border: 1px solid var(--necro-border-hover);
-    border-radius: 0.3rem;
-    background: #0b0e0d;
-    font-weight: 400;
-}
-
 .preview-toggle,
 .remove-image {
     justify-self: start;
@@ -725,8 +715,7 @@
     .blog-form__editor,
     .blog-form__cover { gap: 0.45rem; }
     .cover-picker { min-height: 7rem; }
-    .form-field textarea[name='markdown'],
-    .markdown-preview { height: 6rem; }
+    .form-field textarea[name='markdown'] { height: 6rem; }
 }
 
 @media (max-height: 600px) {
@@ -736,8 +725,7 @@
     .form-field :is(input, select, textarea) { min-height: 2rem; padding: 0.35rem; }
     .form-field textarea[name='summary'] { min-height: 2.5rem; }
     .cover-picker { min-height: 5rem; }
-    .form-field textarea[name='markdown'],
-    .markdown-preview { height: 5rem; min-height: 5rem; }
+    .form-field textarea[name='markdown'] { height: 5rem; min-height: 5rem; }
 }
 
 .blog-search {
