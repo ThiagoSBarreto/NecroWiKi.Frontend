@@ -10,7 +10,7 @@ import { Marked } from 'marked';
 import { finalize, firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { SelectModule } from 'primeng/select';
 import { ConfirmationService } from 'primeng/api';
 import { WIKI_CONFIG } from '../config/wiki.config';
@@ -103,6 +103,8 @@ export class BlogsComponent implements OnDestroy {
     private coverGeneration = 0;
     private commentLoadGeneration = 0;
     private commentRenderGeneration = 0;
+    private initialForm = { title: '', category: 'wow', summary: '', videoUrl: '', markdown: '' };
+    private confirmingDiscard = false;
 
     constructor() {
         this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
@@ -308,6 +310,7 @@ export class BlogsComponent implements OnDestroy {
 
     openCreateDialog(): void {
         this.resetForm();
+        this.captureInitialForm();
         this.showCreateDialog = true;
     }
 
@@ -322,6 +325,7 @@ export class BlogsComponent implements OnDestroy {
         this.videoUrl = blog.videoUrl ?? '';
         this.clearPreview();
         this.markdown = blog.markdown;
+        this.captureInitialForm();
         this.showCreateDialog = true;
     }
 
@@ -466,6 +470,14 @@ export class BlogsComponent implements OnDestroy {
         }
     }
 
+    onPreviewVisibleChange(visible: boolean): void {
+        if (!visible) this.clearPreview();
+    }
+
+    previewOwnerName(): string | undefined {
+        return this.editingBlog()?.ownerName ?? this.authService.account()?.userName;
+    }
+
     publish(): void {
         if (this.isPublishing()) {
             return;
@@ -516,8 +528,58 @@ export class BlogsComponent implements OnDestroy {
     }
 
     closeCreateDialog(): void {
+        if (this.isPublishing() || this.confirmingDiscard) return;
+        if (this.hasUnsavedChanges()) {
+            this.confirmingDiscard = true;
+            this.confirmationService.confirm({
+                key: 'blog-discard',
+                header: 'Descartar alterações?',
+                message: 'Você tem alterações não salvas. Deseja descartá-las?',
+                icon: 'pi pi-exclamation-triangle',
+                acceptLabel: 'Descartar',
+                rejectLabel: 'Continuar editando',
+                acceptButtonProps: { severity: 'danger' },
+                rejectButtonProps: { severity: 'secondary', outlined: true },
+                accept: () => {
+                    this.confirmingDiscard = false;
+                    this.discardForm();
+                },
+                reject: () => { this.confirmingDiscard = false; }
+            });
+            return;
+        }
+        this.discardForm();
+    }
+
+    onCreateDialogVisibleChange(visible: boolean, dialog: Dialog): void {
+        if (!visible) {
+            // PrimeNG changes its own visibility before emitting the close request.
+            dialog.visible = true;
+            this.closeCreateDialog();
+        }
+    }
+
+    private discardForm(): void {
         this.showCreateDialog = false;
         this.resetForm();
+    }
+
+    private captureInitialForm(): void {
+        this.initialForm = {
+            title: this.title, category: this.category, summary: this.summary,
+            videoUrl: this.videoUrl, markdown: this.markdown
+        };
+    }
+
+    private hasUnsavedChanges(): boolean {
+        return this.title !== this.initialForm.title ||
+            this.category !== this.initialForm.category ||
+            this.summary !== this.initialForm.summary ||
+            this.videoUrl !== this.initialForm.videoUrl ||
+            this.markdown !== this.initialForm.markdown ||
+            this.coverFile !== null ||
+            (this.removeExistingCover() && !!this.editingBlog()?.hasCoverImage) ||
+            this.imageFiles.length > 0;
     }
 
     private loadBlogs(category: string | null): void {

@@ -47,14 +47,10 @@
         </div>
     } @else if (isArticle() && blog(); as article) {
         <article class="blog-article">
-            <div class="article-meta">
-                <ng-container *ngTemplateOutlet="postCategory; context: { $implicit: article.category }"></ng-container>
-                <ng-container *ngTemplateOutlet="postDate; context: { $implicit: article }"></ng-container>
-                <span>{{ article.ownerName }}</span>
-            </div>
-
-            <h2 class="article-title">{{ article.title }}</h2>
-            <p class="article-summary">{{ article.summary }}</p>
+            <ng-container *ngTemplateOutlet="articleIntro; context: {
+                category: article.category, post: article, owner: article.ownerName,
+                title: article.title, summary: article.summary
+            }"></ng-container>
 
             @if (canManage(article)) {
                 <div class="article-actions">
@@ -65,15 +61,9 @@
                 </div>
             }
 
-            @if (article.videoUrl) {
-                <div class="article-video">
-                    <video [src]="article.videoUrl" controls preload="metadata" playsinline>
-                        Seu navegador não suporta reprodução de vídeo.
-                    </video>
-                </div>
-            }
-
-            <div class="article-prose" [innerHTML]="renderedMarkdown()"></div>
+            <ng-container *ngTemplateOutlet="articleContent; context: {
+                video: article.videoUrl, markdown: renderedMarkdown()
+            }"></ng-container>
             <div class="post-votes article-votes" aria-label="Contagens de votos">
                 <button type="button" [attr.aria-label]="'Curtidas: ' + article.upvotes"
                     [attr.aria-pressed]="article.upvoted" [disabled]="votingPosts().has(article.slug)"
@@ -201,6 +191,31 @@
     }
 </section>
 
+<ng-template #articleIntro let-category="category" let-post="post" let-owner="owner" let-title="title" let-summary="summary">
+    <div class="article-meta">
+        <ng-container *ngTemplateOutlet="postCategory; context: { $implicit: category }"></ng-container>
+        @if (post) {
+            <ng-container *ngTemplateOutlet="postDate; context: { $implicit: post }"></ng-container>
+        }
+        @if (owner) {
+            <span>{{ owner }}</span>
+        }
+    </div>
+    <h2 class="article-title">{{ title }}</h2>
+    <p class="article-summary">{{ summary }}</p>
+</ng-template>
+
+<ng-template #articleContent let-video="video" let-markdown="markdown">
+    @if (video) {
+        <div class="article-video">
+            <video [src]="video" controls preload="metadata" playsinline>
+                Seu navegador não suporta reprodução de vídeo.
+            </video>
+        </div>
+    }
+    <div class="article-prose" [innerHTML]="markdown"></div>
+</ng-template>
+
 <ng-template #postDate let-item>
     <time [attr.datetime]="item.createdAt ?? item.updatedAt">{{ item.createdAt ? 'Publicado em' : 'Atualizado em' }}
         {{ (item.createdAt ?? item.updatedAt) | date: 'd' : undefined : 'pt-BR' }} de
@@ -231,11 +246,14 @@
 
 <p-confirmdialog key="blog-delete" [style]="{ width: 'min(28rem, 92vw)' }"
     styleClass="blog-confirm-dialog"></p-confirmdialog>
+<p-confirmdialog key="blog-discard" [style]="{ width: 'min(28rem, 92vw)' }"
+    styleClass="blog-confirm-dialog"></p-confirmdialog>
 
-<p-dialog [header]="editingBlog() ? 'Editar post' : 'Publicar post'" [(visible)]="showCreateDialog" [modal]="true" [draggable]="false"
+<p-dialog #editorDialog [header]="editingBlog() ? 'Editar post' : 'Publicar post'" [visible]="showCreateDialog"
+    (visibleChange)="onCreateDialogVisibleChange($event, editorDialog)" [modal]="true" [draggable]="false"
     [resizable]="false" [closable]="!isPublishing()" [closeOnEscape]="!isPublishing()"
     [dismissableMask]="!isPublishing()" [style]="{ width: 'min(1080px, 94vw)' }"
-    styleClass="blog-dialog" (onHide)="resetForm()">
+    styleClass="blog-dialog">
     <form class="blog-form" (ngSubmit)="publish()">
       <p class="blog-form__intro">Crie e compartilhe um novo conteúdo na NecroWiKi.</p>
       <div class="blog-form__columns">
@@ -269,24 +287,19 @@
         <div class="form-field">
             <label for="blog-markdown"><i class="pi pi-code" aria-hidden="true"></i> Conteúdo em Markdown <b class="required">*</b></label>
             <div class="markdown-toolbar" aria-label="Formatação Markdown">
-                <button type="button" aria-label="Título" title="Inserir título" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('## ')">H</button>
-                <button type="button" aria-label="Negrito" title="Aplicar negrito" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('**', '**')"><strong>B</strong></button>
-                <button type="button" aria-label="Itálico" title="Aplicar itálico" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('*', '*')"><em>I</em></button>
-                <button type="button" aria-label="Código" title="Formatar como código" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('`', '`')"><i class="pi pi-code"></i></button>
-                <button type="button" aria-label="Lista" title="Inserir item de lista" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('- ')"><i class="pi pi-list"></i></button>
-                <button type="button" aria-label="Link" title="Inserir link" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('[', '](https://)')"><i class="pi pi-link"></i></button>
+                <button type="button" aria-label="Título" title="Inserir título" [disabled]="isPublishing()" (click)="insertMarkdown('## ')">H</button>
+                <button type="button" aria-label="Negrito" title="Aplicar negrito" [disabled]="isPublishing()" (click)="insertMarkdown('**', '**')"><strong>B</strong></button>
+                <button type="button" aria-label="Itálico" title="Aplicar itálico" [disabled]="isPublishing()" (click)="insertMarkdown('*', '*')"><em>I</em></button>
+                <button type="button" aria-label="Código" title="Formatar como código" [disabled]="isPublishing()" (click)="insertMarkdown('`', '`')"><i class="pi pi-code"></i></button>
+                <button type="button" aria-label="Lista" title="Inserir item de lista" [disabled]="isPublishing()" (click)="insertMarkdown('- ')"><i class="pi pi-list"></i></button>
+                <button type="button" aria-label="Link" title="Inserir link" [disabled]="isPublishing()" (click)="insertMarkdown('[', '](https://)')"><i class="pi pi-link"></i></button>
                 <input #editorImageInput type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
-                    [disabled]="isPublishing() || showingPreview()" (change)="onImagesSelected($event, true)" />
-                <button type="button" aria-label="Inserir imagem" title="Inserir imagem" [disabled]="isPublishing() || showingPreview()"
+                    [disabled]="isPublishing()" (change)="onImagesSelected($event, true)" />
+                <button type="button" aria-label="Inserir imagem" title="Inserir imagem" [disabled]="isPublishing()"
                     (click)="editorImageInput.click()"><i class="pi pi-image" aria-hidden="true"></i></button>
             </div>
             <textarea #markdownEditor id="blog-markdown" name="markdown" [(ngModel)]="markdown" rows="12" required
-                placeholder="Escreva seu post em Markdown..." [disabled]="isPublishing()"
-                [hidden]="showingPreview()"></textarea>
-            @if (showingPreview()) {
-                <div class="markdown-preview article-prose" aria-label="Pré-visualização do Markdown"
-                    [innerHTML]="previewMarkdown()"></div>
-            }
+                placeholder="Escreva seu post em Markdown..." [disabled]="isPublishing()"></textarea>
         </div>
 
        </div>
@@ -337,11 +350,29 @@
         <div class="blog-form__actions">
             <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button"
                 [disabled]="isPublishing()" (onClick)="closeCreateDialog()"></p-button>
-            <p-button [label]="showingPreview() ? 'Voltar ao editor' : 'Pré-visualizar'" icon="pi pi-eye"
+            <p-button label="Pré-visualizar" icon="pi pi-eye"
                 severity="secondary" [outlined]="true" type="button" [disabled]="isPublishing()"
-                [attr.aria-pressed]="showingPreview()" (onClick)="togglePreview()"></p-button>
+                (onClick)="togglePreview()"></p-button>
             <p-button [label]="isPublishing() ? 'Salvando...' : editingBlog() ? 'Salvar alterações' : 'Publicar'" icon="pi pi-send" type="submit"
                 [disabled]="isPublishing()"></p-button>
         </div>
     </form>
+</p-dialog>
+
+<p-dialog header="Pré-visualização do post" [visible]="showingPreview()" (visibleChange)="onPreviewVisibleChange($event)"
+    [modal]="true" [draggable]="false" [resizable]="false" [dismissableMask]="true"
+    [style]="{ width: 'min(900px, 94vw)' }" styleClass="blog-preview-dialog">
+    <article class="blog-article">
+        <ng-container *ngTemplateOutlet="articleIntro; context: {
+            category: category, post: editingBlog(), owner: previewOwnerName(),
+            title: title, summary: summary
+        }"></ng-container>
+        <ng-container *ngTemplateOutlet="articleContent; context: {
+            video: videoUrl, markdown: previewMarkdown()
+        }"></ng-container>
+    </article>
+    <ng-template #footer>
+        <p-button label="Voltar ao editor" severity="secondary" [outlined]="true"
+            (onClick)="togglePreview()"></p-button>
+    </ng-template>
 </p-dialog>
