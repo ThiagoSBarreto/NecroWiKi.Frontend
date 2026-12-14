@@ -1,9 +1,11 @@
-export interface TutorialListItem {
+export interface BlogListItem {
     id?: number;
     slug: string;
     title: string;
     category: string;
     summary: string;
+    contentPreview?: string;
+    hasCoverImage?: boolean;
     videoUrl: string | null;
     ownerId: number;
     ownerName: string;
@@ -16,13 +18,13 @@ export interface TutorialListItem {
     comments: number;
 }
 
-export type TutorialVoteSummary = Pick<TutorialListItem, 'upvotes' | 'downvotes' | 'upvoted' | 'downvoted'>;
+export type BlogVoteSummary = Pick<BlogListItem, 'upvotes' | 'downvotes' | 'upvoted' | 'downvoted'>;
 
-export interface TutorialDocument extends TutorialListItem {
+export interface BlogDocument extends BlogListItem {
     markdown: string;
 }
 
-export interface TutorialComment {
+export interface BlogComment {
     id: number;
     ownerId: number;
     ownerName: string;

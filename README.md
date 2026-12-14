@@ -7,7 +7,7 @@ The frontend acts as the main portal for the NecroWiKi experience, connecting:
 - a home page with categories and external links;
 - account registration flows for games and communities;
 - an arcade game catalog organized by platform;
-- a tutorial blog with Markdown articles, image uploads, and native video playback;
+- a blog with Markdown articles, image uploads, and native video playback;
 - portal accounts with Admin/User roles and an arcade-only Guest mode;
 - ROM playback through a web-based emulator library using local `EmulatorJS` assets;
 - integrations with external services and backend APIs.
@@ -20,7 +20,7 @@ The experience is organized around these main areas:
 
 - `home`: main portal page;
 - `register/:type`: community/game registration flows;
-- `tutorials`: tutorial feed, with category and article routes;
+- `blogs`: blog feed, with category and article routes;
 - `arcade/:system`: ROM library by arcade system;
 - `arcade/:system/play`: game playback screen using the app player.
 - `account`: login, registration, or Guest entry;
@@ -52,12 +52,14 @@ The gamesystem page includes:
 - ROM upload;
 - opening the player view with system and ROM parameters.
 
-### Tutorials
+### Blog
 
-The tutorial area lists articles by game category, renders uploaded Markdown with relative image links, and includes an optional native video player for direct MP4, WebM, or OGG URLs. Publishing stores the Markdown and images in the backend's persistent tutorial directory.
+The blog lists articles by game category, renders uploaded Markdown with relative image links, and includes an optional native video player for direct MP4, WebM, or OGG URLs. Publishing stores the Markdown and images in the backend's persistent blog directory, grouped by creation year and month (`/Blog/YYYY/MM/post-id`).
+Posts may include a cover image (PNG, JPG, GIF or WebP, up to 10 MB). The feed displays an excerpt from the Markdown content and, when available, a square cover. Cover images can be replaced or removed when editing.
+The Markdown editor's image tool adds selected images to the post and inserts their references at the cursor.
 
-Signed-in users can search tutorials and manage their own articles; Admins can manage all tutorials. Guest sessions can access the arcade only and do not synchronize save states.
-Tutorial URLs use the numeric post ID. Save states are associated with the numeric account ID; previous UUID-based saves and tutorial folders are not migrated.
+Signed-in users can search posts and manage their own articles; Admins can manage all posts. Guest sessions can access the arcade only and do not synchronize save states.
+Blog URLs use the numeric post ID. Legacy `/tutorials` URLs redirect to `/blogs`. Save states are associated with the numeric account ID; previous UUID-based saves and tutorial folders are not migrated.
 Posts use the creation date when available, otherwise the update date. Votes are saved per account and post; users can change between upvote and downvote.
 Posts display their comment count in the feed and article. Comments are Markdown files stored in each post's `comments` directory, shown in creation order with their author's name; users can edit or delete their own comments and Admins can manage any comment.
 Users can vote on comments and replies, with one changeable vote per account and comment. Replies are nested under their parent and stored in `comments/reply`; deleted comments remain visible as `[comentário removido]` to preserve the discussion. The count excludes removed comments.
@@ -83,7 +85,7 @@ The `public/emulatorjs` directory contains the local web emulator infrastructure
 src/
   app/
     components/       - UI components and arcade/register flows
-    tutorials/        - tutorial feed, Markdown articles, and publishing form
+    blogs/            - blog feed, Markdown articles, and publishing form
     config/           - wiki and registration configuration
     home/             - homepage
     layout/           - header, sidebar, shell, footer

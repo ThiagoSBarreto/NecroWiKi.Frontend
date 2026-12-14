@@ -30,31 +30,56 @@ export const routes: Routes = [
         canActivate: [accountGuard, adminGuard]
     },
     {
-        path: 'tutorials',
-        loadComponent: () => import('./tutorials/tutorials').then(m => m.TutorialsComponent),
+        path: 'blogs',
+        loadComponent: () => import('./blogs/blogs').then(m => m.BlogsComponent),
+        canActivate: [accountGuard]
+    },
+    {
+        path: 'blogs/:category/:slug',
+        loadComponent: () => import('./blogs/blogs').then(m => m.BlogsComponent),
+        canActivate: [accountGuard]
+    },
+    {
+        path: 'blogs/:category',
+        loadComponent: () => import('./blogs/blogs').then(m => m.BlogsComponent),
         canActivate: [accountGuard]
     },
     {
         path: 'tutorials/:category/:slug',
-        loadComponent: () => import('./tutorials/tutorials').then(m => m.TutorialsComponent),
-        canActivate: [accountGuard]
+        redirectTo: 'blogs/:category/:slug'
     },
     {
         path: 'tutorials/:category',
-        loadComponent: () => import('./tutorials/tutorials').then(m => m.TutorialsComponent),
-        canActivate: [accountGuard]
+        redirectTo: 'blogs/:category'
+    },
+    {
+        path: 'tutorials',
+        redirectTo: 'blogs',
+        pathMatch: 'full'
     },
     {
         path: 'diablo2/tutorials',
-        redirectTo: 'tutorials/diablo2'
+        redirectTo: 'blogs/diablo2'
     },
     {
         path: 'arcade/tutorials',
-        redirectTo: 'tutorials/arcade'
+        redirectTo: 'blogs/arcade'
     },
     {
         path: 'warcraft3/tutorials',
-        redirectTo: 'tutorials/warcraft3'
+        redirectTo: 'blogs/warcraft3'
+    },
+    {
+        path: 'diablo2/blogs',
+        redirectTo: 'blogs/diablo2'
+    },
+    {
+        path: 'arcade/blogs',
+        redirectTo: 'blogs/arcade'
+    },
+    {
+        path: 'warcraft3/blogs',
+        redirectTo: 'blogs/warcraft3'
     },
     {
         path: 'register/:type',

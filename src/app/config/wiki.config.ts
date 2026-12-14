@@ -62,7 +62,7 @@ export const WIKI_CONFIG: WikiItem[] = [
             },
             {
                 label: 'Social',
-                route: '/tutorials',
+                route: '/blogs',
                 icon: 'pi pi-book',
                 severity: 'help'
             }
