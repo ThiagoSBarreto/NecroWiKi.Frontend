@@ -69,6 +69,10 @@ export class BlogService {
         );
     }
 
+    getImages(slug: string): Observable<string[]> {
+        return this.http.get<string[]>(`${this.apiUrl}blogs/${encodeURIComponent(slug)}/images`);
+    }
+
     getCoverImage(slug: string): Observable<Blob> {
         return this.http.get(
             `${this.apiUrl}blogs/${encodeURIComponent(slug)}/cover`,

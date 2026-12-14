@@ -58,6 +58,11 @@ describe('BlogService', () => {
         expect(image.request.responseType).toBe('blob');
         image.flush(new Blob());
 
+        service.getImages('42').subscribe(names => expect(names).toEqual(['a b.png']));
+        const images = http.expectOne(`${environment.backendContext}blogs/42/images`);
+        expect(images.request.method).toBe('GET');
+        images.flush(['a b.png']);
+
         service.getCoverImage('42').subscribe();
         const cover = http.expectOne(`${environment.backendContext}blogs/42/cover`);
         expect(cover.request.responseType).toBe('blob');

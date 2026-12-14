@@ -41,6 +41,7 @@ describe('BlogsComponent editor', () => {
         deleteComment: ReturnType<typeof vi.fn>;
         voteComment: ReturnType<typeof vi.fn>;
         getImage: ReturnType<typeof vi.fn>;
+        getImages: ReturnType<typeof vi.fn>;
         getCoverImage: ReturnType<typeof vi.fn>;
         publishBlog: ReturnType<typeof vi.fn>;
         updateBlog: ReturnType<typeof vi.fn>;
@@ -60,6 +61,7 @@ describe('BlogsComponent editor', () => {
             deleteComment: vi.fn(),
             voteComment: vi.fn(),
             getImage: vi.fn(),
+            getImages: vi.fn().mockReturnValue(of([])),
             getCoverImage: vi.fn(),
             publishBlog: vi.fn().mockReturnValue(NEVER),
             updateBlog: vi.fn().mockReturnValue(NEVER),
@@ -681,6 +683,77 @@ describe('BlogsComponent editor', () => {
         }
     });
 
+    it('loads saved images with a remove button', async () => {
+        const originalCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+        const originalRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+        const create = vi.fn().mockReturnValue('blob:saved');
+        Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
+        Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+        try {
+            service.getImages.mockReturnValue(of(['saved.png']));
+            service.getImage.mockReturnValue(of(new Blob(['saved image'], { type: 'image/png' })));
+            component.openEditDialog({ ...blog, markdown: 'Texto\n\n![Salvo](images/saved.png)' });
+            await vi.waitFor(() => expect(component.contentImageNames()).toEqual(['saved.png']));
+            expect(service.getImage).toHaveBeenCalledWith('guia', 'saved.png');
+            await vi.waitFor(() => expect(component.selectedImageUrls().get('saved.png')).toBe('blob:saved'));
+            fixture.detectChanges();
+            const list: HTMLElement = fixture.nativeElement.querySelector('.selected-images');
+            expect(list.querySelector('img')?.getAttribute('src')).toBe('blob:saved');
+            expect(list.querySelector('[aria-label="Remover imagem saved.png"]')).not.toBeNull();
+            expect(list.querySelectorAll('button')).toHaveLength(1);
+            expect(getComputedStyle(list).overflowY).toBe('auto');
+            expect(getComputedStyle(list).maxHeight).toBe('10rem');
+            component.resetForm();
+        } finally {
+            if (originalCreate) Object.defineProperty(URL, 'createObjectURL', originalCreate);
+            else Reflect.deleteProperty(URL, 'createObjectURL');
+            if (originalRevoke) Object.defineProperty(URL, 'revokeObjectURL', originalRevoke);
+            else Reflect.deleteProperty(URL, 'revokeObjectURL');
+        }
+    });
+
+    it('accepts more than twelve selected images', () => {
+        const originalCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+        const originalRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+        Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn().mockReturnValue('blob:image') });
+        Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+        try {
+            component.openCreateDialog();
+            const images = Array.from({ length: 13 }, (_, index) =>
+                new File(['image'], `image${index}.png`, { type: 'image/png' }));
+            const input = document.createElement('input');
+            input.type = 'file';
+            Object.defineProperty(input, 'files', { configurable: true, value: images });
+            input.addEventListener('change', event => component.onImagesSelected(event));
+            input.dispatchEvent(new Event('change'));
+
+            expect(component.imageFiles).toEqual(images);
+            expect(component.contentImageNames()).toHaveLength(13);
+            component.resetForm();
+        } finally {
+            if (originalCreate) Object.defineProperty(URL, 'createObjectURL', originalCreate);
+            else Reflect.deleteProperty(URL, 'createObjectURL');
+            if (originalRevoke) Object.defineProperty(URL, 'revokeObjectURL', originalRevoke);
+            else Reflect.deleteProperty(URL, 'revokeObjectURL');
+        }
+    });
+
+    it('stages deletion of saved images and removes their Markdown reference', async () => {
+        service.getImages.mockReturnValue(of(['saved.png']));
+        service.getImage.mockReturnValue(of(new Blob(['saved image'], { type: 'image/png' })));
+        component.openEditDialog({ ...blog, markdown: 'Texto\n\n![Salvo](images/saved.png)' });
+        await vi.waitFor(() => expect(component.contentImageNames()).toEqual(['saved.png']));
+
+        component.removeImage('saved.png');
+        expect(component.contentImageNames()).toEqual([]);
+        expect(component.markdown).toBe('Texto\n\n');
+        component.publish();
+
+        const payload = service.updateBlog.mock.calls[0][1] as FormData;
+        expect(payload.getAll('removeImages')).toEqual(['saved.png']);
+        expect(payload.getAll('images')).toEqual([]);
+    });
+
     it('sends a selected cover separately and revokes its preview when removed', () => {
         const create = vi.fn().mockReturnValue('blob:cover');
         const revoke = vi.fn();
@@ -834,7 +907,7 @@ describe('BlogsComponent editor', () => {
         expect(service.updateBlog).not.toHaveBeenCalled();
     });
 
-    it('uses selected images before saved images and discards a late preview after closing', async () => {
+    it('removes selected image references and discards a late preview after closing', async () => {
         const originalCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
         const originalRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
         const create = vi.fn().mockReturnValue('blob:preview');
@@ -852,7 +925,8 @@ describe('BlogsComponent editor', () => {
             expect(service.getImage).not.toHaveBeenCalled();
             service.getImage.mockReturnValue(of(new Blob(['saved image'])));
             component.removeImage(selected);
-            await vi.waitFor(() => expect(service.getImage).toHaveBeenCalledWith('guia', 'nova.png'));
+            expect(component.markdown).toBe('');
+            expect(service.getImage).not.toHaveBeenCalled();
             await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:preview'));
             component.togglePreview();
             expect(revoke).toHaveBeenCalledWith('blob:preview');
@@ -866,7 +940,7 @@ describe('BlogsComponent editor', () => {
             confirmation.confirm.mock.calls[0][0].accept();
             image.next(new Blob(['saved']));
             image.complete();
-            await vi.waitFor(() => expect(revoke).toHaveBeenCalledTimes(3));
+            await vi.waitFor(() => expect(revoke).toHaveBeenCalledTimes(2));
             expect(component.previewMarkdown()).toBe('');
         } finally {
             if (originalCreate) Object.defineProperty(URL, 'createObjectURL', originalCreate);

@@ -328,17 +328,17 @@
                 <button #addImageButton type="button" class="preview-toggle" [disabled]="isPublishing()"
                     (click)="imageInput.click()">Adicionar imagem</button>
                 <small>Use no Markdown: `![descrição](images/nome-do-arquivo.png)`.</small>
-                @if (imageFiles.length > 0) {
-                    <ul class="selected-images">
-                        @for (image of imageFiles; track image.name) {
-                            <li [title]="image.name">
-                                @if (selectedImageUrls().get(image.name); as imageUrl) {
-                                    <img [src]="imageUrl" [alt]="image.name" />
+                @if (contentImageNames().length > 0) {
+                    <ul class="selected-images" tabindex="0" aria-label="Imagens do conteúdo">
+                        @for (imageName of contentImageNames(); track imageName) {
+                            <li [title]="imageName">
+                                @if (selectedImageUrls().get(imageName); as imageUrl) {
+                                    <img [src]="imageUrl" [alt]="imageName" />
                                 }
-                                <span class="selected-file">{{ image.name }}</span>
+                                <span class="selected-file">{{ imageName }}</span>
                                 <button type="button" class="remove-image" [disabled]="isPublishing()"
-                                    [attr.aria-label]="'Remover imagem ' + image.name"
-                                    (click)="removeImage(image); addImageButton.focus()"><i class="pi pi-times" aria-hidden="true"></i></button>
+                                    [attr.aria-label]="'Remover imagem ' + imageName"
+                                    (click)="removeImage(imageName); addImageButton.focus()"><i class="pi pi-times" aria-hidden="true"></i></button>
                             </li>
                         }
                     </ul>

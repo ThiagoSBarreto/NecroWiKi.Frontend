@@ -620,6 +620,8 @@
 .selected-images {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
+    max-height: 10rem;
+    overflow-y: auto;
     gap: 0.35rem;
     margin: 0;
     padding: 0;
