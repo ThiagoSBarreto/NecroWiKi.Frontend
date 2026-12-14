@@ -1,9 +1,9 @@
-<section class="tutorial-page">
-    <header class="tutorial-heading">
-        <div class="tutorial-heading__copy">
-            <p class="tutorial-eyebrow">NECROWIKI / SOCIAL</p>
+<section class="blog-page">
+    <header class="blog-heading">
+        <div class="blog-heading__copy">
+            <p class="blog-eyebrow">NECROWIKI / SOCIAL</p>
             <h1>{{ isArticle() ? 'Post' : 'Social' }}</h1>
-            <p class="tutorial-heading__description">
+            <p class="blog-heading__description">
                 {{ isArticle() ? 'Publicação da comunidade NecroWiKi.' : 'Publicações da comunidade NecroWiKi.' }}
             </p>
         </div>
@@ -24,11 +24,11 @@
             @for (item of categories; track item.value) {
                 <button type="button" [class.active]="currentCategory() === item.value"
                     [attr.data-category]="item.color" (click)="selectCategory(item.value)">
-                    {{ item.label }}
+                    <ng-container *ngTemplateOutlet="categoryContent; context: { $implicit: item }"></ng-container>
                 </button>
             }
         </nav>
-        <label class="tutorial-search">
+        <label class="blog-search">
             <i class="pi pi-search" aria-hidden="true"></i>
             <input type="search" [ngModel]="searchTerm" (ngModelChange)="onSearchChange($event)"
                 placeholder="Buscar posts por texto" aria-label="Buscar posts por texto" />
@@ -36,23 +36,21 @@
     }
 
     @if (loading()) {
-        <div class="tutorial-state" role="status">
+        <div class="blog-state" role="status">
             <span class="loading-mark" aria-hidden="true"></span>
             <span>Carregando posts</span>
         </div>
     } @else if (errorMessage()) {
-        <div class="tutorial-state tutorial-state--error" role="alert">
+        <div class="blog-state blog-state--error" role="alert">
             <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
             <p>{{ errorMessage() }}</p>
         </div>
-    } @else if (isArticle() && tutorial(); as article) {
-        <article class="tutorial-article">
+    } @else if (isArticle() && blog(); as article) {
+        <article class="blog-article">
             <div class="article-meta">
-                <span class="category-label" [attr.data-category]="categoryColor(article.category)">
-                    {{ categoryLabel(article.category) }}
-                </span>
-                <time [attr.datetime]="article.createdAt ?? article.updatedAt">{{ article.createdAt ? 'Publicado em' : 'Atualizado em' }} {{ (article.createdAt ?? article.updatedAt) | date: 'longDate' }}</time>
-                <span>por {{ article.ownerName }}</span>
+                <ng-container *ngTemplateOutlet="postCategory; context: { $implicit: article.category }"></ng-container>
+                <ng-container *ngTemplateOutlet="postDate; context: { $implicit: article }"></ng-container>
+                <span>{{ article.ownerName }}</span>
             </div>
 
             <h2 class="article-title">{{ article.title }}</h2>
@@ -63,7 +61,7 @@
                     <p-button label="Editar" icon="pi pi-pencil" severity="secondary" [outlined]="true"
                         (onClick)="openEditDialog(article)"></p-button>
                     <p-button label="Excluir" icon="pi pi-trash" severity="danger" [outlined]="true"
-                        (onClick)="deleteTutorial(article)"></p-button>
+                        (onClick)="deleteBlog(article)"></p-button>
                 </div>
             }
 
@@ -155,28 +153,30 @@
                 </form>
             </section>
         </article>
-    } @else if (tutorials().length > 0) {
-        <div class="tutorial-list">
-            @for (item of tutorials(); track item.slug) {
-                <article class="tutorial-card">
-                    <button type="button" class="tutorial-card__open" (click)="openTutorial(item)">
-                        <span class="tutorial-card__topline">
-                            <span class="category-label" [attr.data-category]="categoryColor(item.category)">
-                                {{ categoryLabel(item.category) }}
-                            </span>
+    } @else if (blogs().length > 0) {
+        <div class="blog-list">
+            @for (item of blogs(); track item.slug) {
+                <article class="blog-card">
+                    <button type="button" class="blog-card__open" (click)="openBlog(item)">
+                      @if (item.hasCoverImage && coverUrls().get(item.slug); as coverUrl) {
+                          <img class="blog-card__cover" [src]="coverUrl" alt="" />
+                      }
+                      <span class="blog-card__body">
+                        <span class="blog-card__topline">
+                            <span class="blog-card__author">{{ item.ownerName }}</span>
+                            <ng-container *ngTemplateOutlet="postCategory; context: { $implicit: item.category }"></ng-container>
                             @if (item.videoUrl) {
                                 <i class="pi pi-video" aria-label="Inclui vídeo"></i>
                             }
                         </span>
-                        <span class="tutorial-card__title">{{ item.title }}</span>
-                        <span class="tutorial-card__summary">{{ item.summary }}</span>
-                        <span class="tutorial-card__author">por {{ item.ownerName }}</span>
-                        <span class="tutorial-card__footer">
-                            <time [attr.datetime]="item.createdAt ?? item.updatedAt">{{ item.createdAt ? 'Publicado em' : 'Atualizado em' }} {{ (item.createdAt ?? item.updatedAt) | date: 'mediumDate' }}</time>
-                            <span class="tutorial-card__read">Ler post <i class="pi pi-arrow-up-right" aria-hidden="true"></i></span>
-                        </span>
+                        <span class="blog-card__title">{{ item.title }}</span>
+                        <span class="blog-card__summary">{{ item.summary }}</span>
+                        <span class="blog-card__excerpt">{{ contentExcerpt(item) }}</span>
+                      </span>
                     </button>
-                    <div class="post-votes" aria-label="Contagens de votos">
+                    <div class="blog-card__footer">
+                      <ng-container *ngTemplateOutlet="postDate; context: { $implicit: item }"></ng-container>
+                      <div class="post-votes" aria-label="Contagens de votos">
                         <button type="button" [attr.aria-label]="'Curtidas: ' + item.upvotes"
                             [attr.aria-pressed]="item.upvoted" [disabled]="votingPosts().has(item.slug)"
                             (click)="upvotePost(item)"><i class="pi pi-thumbs-up" [class.vote-up-selected]="item.upvoted" aria-hidden="true"></i> {{ item.upvotes }}</button>
@@ -186,12 +186,13 @@
                         <span class="comment-count" role="img" [attr.aria-label]="'Comentários: ' + item.comments">
                             <i class="pi pi-comments" aria-hidden="true"></i> {{ item.comments }}
                         </span>
+                      </div>
                     </div>
                 </article>
             }
         </div>
     } @else {
-        <div class="tutorial-empty">
+        <div class="blog-empty">
             <i class="pi pi-book" aria-hidden="true"></i>
             <h2>Nenhum post por aqui ainda</h2>
             <p>Quando um novo post for publicado, ele aparecerá nesta lista.</p>
@@ -200,75 +201,146 @@
     }
 </section>
 
-<p-confirmdialog key="tutorial-delete" [style]="{ width: 'min(28rem, 92vw)' }"
-    styleClass="tutorial-confirm-dialog"></p-confirmdialog>
+<ng-template #postDate let-item>
+    <time [attr.datetime]="item.createdAt ?? item.updatedAt">{{ item.createdAt ? 'Publicado em' : 'Atualizado em' }}
+        {{ (item.createdAt ?? item.updatedAt) | date: 'd' : undefined : 'pt-BR' }} de
+        {{ ((item.createdAt ?? item.updatedAt) | date: 'MMMM' : undefined : 'pt-BR') | titlecase }} de
+        {{ (item.createdAt ?? item.updatedAt) | date: 'y' : undefined : 'pt-BR' }}</time>
+</ng-template>
 
-<p-dialog [header]="editingTutorial() ? 'Editar post' : 'Publicar post'" [(visible)]="showCreateDialog" [modal]="true" [draggable]="false"
+<ng-template #postCategory let-value>
+    @if (findCategory(value); as category) {
+        <span class="category-label" [attr.data-category]="category.color">
+            <ng-container *ngTemplateOutlet="categoryContent; context: { $implicit: category }"></ng-container>
+        </span>
+    } @else {
+        <span class="category-label">{{ value }}</span>
+    }
+</ng-template>
+
+<ng-template #categoryContent let-item>
+    <span class="category-option">
+        @if (item.image) {
+            <img [ngSrc]="item.image" width="20" height="20" alt="" />
+        } @else if (item.icon) {
+            <i [class]="item.icon" aria-hidden="true"></i>
+        }
+        <span>{{ item.label }}</span>
+    </span>
+</ng-template>
+
+<p-confirmdialog key="blog-delete" [style]="{ width: 'min(28rem, 92vw)' }"
+    styleClass="blog-confirm-dialog"></p-confirmdialog>
+
+<p-dialog [header]="editingBlog() ? 'Editar post' : 'Publicar post'" [(visible)]="showCreateDialog" [modal]="true" [draggable]="false"
     [resizable]="false" [closable]="!isPublishing()" [closeOnEscape]="!isPublishing()"
-    [dismissableMask]="!isPublishing()" [style]="{ width: 'min(680px, 94vw)' }"
-    styleClass="tutorial-dialog" (onHide)="resetForm()">
-    <form class="tutorial-form" (ngSubmit)="publish()">
+    [dismissableMask]="!isPublishing()" [style]="{ width: 'min(1080px, 94vw)' }"
+    styleClass="blog-dialog" (onHide)="resetForm()">
+    <form class="blog-form" (ngSubmit)="publish()">
+      <p class="blog-form__intro">Crie e compartilhe um novo conteúdo na NecroWiKi.</p>
+      <div class="blog-form__columns">
+       <div class="blog-form__editor">
         <label class="form-field">
-            <span>Título</span>
+            <span><i class="pi pi-pencil" aria-hidden="true"></i> Título <b class="required">*</b></span>
             <input type="text" name="title" [(ngModel)]="title" maxlength="120" required
                 placeholder="Ex.: Instalação do cliente" [disabled]="isPublishing()" />
         </label>
 
-        <label class="form-field">
-            <span>Categoria</span>
-            <select name="category" [(ngModel)]="category" [disabled]="isPublishing()">
-                @for (item of categories; track item.value) {
-                    <option [value]="item.value">{{ item.label }}</option>
-                }
-            </select>
-        </label>
+        <div class="form-field">
+            <label for="blog-category"><i class="pi pi-clone" aria-hidden="true"></i> Categoria <b class="required">*</b></label>
+            <p-select inputId="blog-category" name="category" [(ngModel)]="category"
+                [options]="categories" optionLabel="label" optionValue="value" [disabled]="isPublishing()" fluid>
+                <ng-template #selectedItem let-item>
+                    <ng-container *ngTemplateOutlet="categoryContent; context: { $implicit: item }"></ng-container>
+                </ng-template>
+                <ng-template #item let-item>
+                    <ng-container *ngTemplateOutlet="categoryContent; context: { $implicit: item }"></ng-container>
+                </ng-template>
+            </p-select>
+        </div>
 
         <label class="form-field">
-            <span>Resumo</span>
-            <textarea name="summary" [(ngModel)]="summary" maxlength="360" rows="1" required
-                placeholder="Uma frase para apresentar este post" [disabled]="isPublishing()"></textarea>
+            <span><i class="pi pi-align-left" aria-hidden="true"></i> Resumo <b class="required">*</b></span>
+            <textarea name="summary" [(ngModel)]="summary" maxlength="360" rows="2" required
+                placeholder="Uma frase para apresentar este post (será exibida na listagem)." [disabled]="isPublishing()"></textarea>
+            <small class="field-count">{{ summary.length }} / 360</small>
         </label>
 
         <div class="form-field">
-            <label for="tutorial-markdown">Conteúdo em Markdown</label>
-            <textarea id="tutorial-markdown" name="markdown" [(ngModel)]="markdown" rows="12" required
-                placeholder="Escreva seu post em Markdown" [disabled]="isPublishing()"
+            <label for="blog-markdown"><i class="pi pi-code" aria-hidden="true"></i> Conteúdo em Markdown <b class="required">*</b></label>
+            <div class="markdown-toolbar" aria-label="Formatação Markdown">
+                <button type="button" aria-label="Título" title="Inserir título" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('## ')">H</button>
+                <button type="button" aria-label="Negrito" title="Aplicar negrito" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('**', '**')"><strong>B</strong></button>
+                <button type="button" aria-label="Itálico" title="Aplicar itálico" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('*', '*')"><em>I</em></button>
+                <button type="button" aria-label="Código" title="Formatar como código" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('`', '`')"><i class="pi pi-code"></i></button>
+                <button type="button" aria-label="Lista" title="Inserir item de lista" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('- ')"><i class="pi pi-list"></i></button>
+                <button type="button" aria-label="Link" title="Inserir link" [disabled]="isPublishing() || showingPreview()" (click)="insertMarkdown('[', '](https://)')"><i class="pi pi-link"></i></button>
+                <input #editorImageInput type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
+                    [disabled]="isPublishing() || showingPreview()" (change)="onImagesSelected($event, true)" />
+                <button type="button" aria-label="Inserir imagem" title="Inserir imagem" [disabled]="isPublishing() || showingPreview()"
+                    (click)="editorImageInput.click()"><i class="pi pi-image" aria-hidden="true"></i></button>
+            </div>
+            <textarea #markdownEditor id="blog-markdown" name="markdown" [(ngModel)]="markdown" rows="12" required
+                placeholder="Escreva seu post em Markdown..." [disabled]="isPublishing()"
                 [hidden]="showingPreview()"></textarea>
             @if (showingPreview()) {
                 <div class="markdown-preview article-prose" aria-label="Pré-visualização do Markdown"
                     [innerHTML]="previewMarkdown()"></div>
             }
-            <button type="button" class="preview-toggle" [disabled]="isPublishing()"
-                [attr.aria-pressed]="showingPreview()" (click)="togglePreview()">
-                {{ showingPreview() ? 'Voltar ao editor' : 'Pré-visualizar' }}
-            </button>
         </div>
 
-        <div class="form-field">
-            <span>Imagens</span>
-            <input #imageInput type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
-                [disabled]="isPublishing()" (change)="onImagesSelected($event)" />
-            <button #addImageButton type="button" class="preview-toggle" [disabled]="isPublishing()"
-                (click)="imageInput.click()">Adicionar Imagem</button>
-            <small>Referencie no Markdown com `![descrição](images/nome-do-arquivo.png)`.</small>
-            @if (imageFiles.length > 0) {
-                <ul class="selected-images">
-                    @for (image of imageFiles; track image.name) {
-                        <li>
-                            <span class="selected-file">{{ image.name }}</span>
-                            <button type="button" class="remove-image" [disabled]="isPublishing()"
-                                [attr.aria-label]="'Remover imagem ' + image.name"
-                                (click)="removeImage(image); addImageButton.focus()">Remover</button>
-                        </li>
-                    }
-                </ul>
-            }
-        </div>
+       </div>
+       <div class="blog-form__cover form-field">
+            <span><i class="pi pi-image" aria-hidden="true"></i> Imagem de Capa <small>(opcional)</small></span>
+            <input #coverInput type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden
+                [disabled]="isPublishing()" (change)="onCoverSelected($event)" />
+            <div class="cover-picker" [class.cover-picker--filled]="coverPreview()">
+                @if (coverPreview(); as cover) {
+                    <img [src]="cover" alt="Prévia da imagem de capa" />
+                    <button type="button" class="cover-picker__remove" aria-label="Remover imagem de capa"
+                        [disabled]="isPublishing()" (click)="removeCover(); coverButton.focus()"><i class="pi pi-times"></i></button>
+                } @else {
+                    <i class="pi pi-image cover-picker__icon" aria-hidden="true"></i>
+                }
+                <button #coverButton type="button" class="cover-picker__button" [disabled]="isPublishing()"
+                    (click)="coverInput.click()"><i class="pi pi-image" aria-hidden="true"></i>
+                    {{ coverPreview() ? 'Trocar imagem' : 'Adicionar imagem' }}
+                </button>
+            </div>
+            <small class="cover-formats">PNG, JPG, GIF, WEBP • Máx. 10 MB</small>
+            <div class="form-field content-images">
+                <span>Imagens do conteúdo</span>
+                <input #imageInput type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
+                    [disabled]="isPublishing()" (change)="onImagesSelected($event)" />
+                <button #addImageButton type="button" class="preview-toggle" [disabled]="isPublishing()"
+                    (click)="imageInput.click()">Adicionar imagem</button>
+                <small>Use no Markdown: `![descrição](images/nome-do-arquivo.png)`.</small>
+                @if (imageFiles.length > 0) {
+                    <ul class="selected-images">
+                        @for (image of imageFiles; track image.name) {
+                            <li [title]="image.name">
+                                @if (selectedImageUrls().get(image.name); as imageUrl) {
+                                    <img [src]="imageUrl" [alt]="image.name" />
+                                }
+                                <span class="selected-file">{{ image.name }}</span>
+                                <button type="button" class="remove-image" [disabled]="isPublishing()"
+                                    [attr.aria-label]="'Remover imagem ' + image.name"
+                                    (click)="removeImage(image); addImageButton.focus()"><i class="pi pi-times" aria-hidden="true"></i></button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+       </div>
+      </div>
 
-        <div class="tutorial-form__actions">
+        <div class="blog-form__actions">
             <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button"
                 [disabled]="isPublishing()" (onClick)="closeCreateDialog()"></p-button>
-            <p-button [label]="isPublishing() ? 'Salvando...' : editingTutorial() ? 'Salvar alterações' : 'Publicar'" icon="pi pi-send" type="submit"
+            <p-button [label]="showingPreview() ? 'Voltar ao editor' : 'Pré-visualizar'" icon="pi pi-eye"
+                severity="secondary" [outlined]="true" type="button" [disabled]="isPublishing()"
+                [attr.aria-pressed]="showingPreview()" (onClick)="togglePreview()"></p-button>
+            <p-button [label]="isPublishing() ? 'Salvando...' : editingBlog() ? 'Salvar alterações' : 'Publicar'" icon="pi pi-send" type="submit"
                 [disabled]="isPublishing()"></p-button>
         </div>
     </form>

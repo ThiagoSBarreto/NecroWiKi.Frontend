@@ -33,7 +33,8 @@ export class SidebarComponent {
 
         const arcade = this.wikiItems.find(item => item.id === 'arcade');
         return arcade
-            ? [{ ...arcade, links: arcade.links.filter(link => link.route.startsWith('/arcade/') && link.route !== '/arcade/tutorials') }]
+            ? [{ ...arcade, links: arcade.links.filter(link =>
+                link.route.startsWith('/arcade/') && !['/arcade/tutorials', '/arcade/blogs'].includes(link.route)) }]
             : [];
     }
 
